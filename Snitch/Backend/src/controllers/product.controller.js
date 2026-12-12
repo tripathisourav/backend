@@ -86,8 +86,6 @@ export async function getSellerProducts(req, res) {
     })
 }
 
-
-
 export async function getProductDetails(req, res) {
     const { id } = req.params;
 

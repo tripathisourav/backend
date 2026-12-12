@@ -42,7 +42,7 @@ userSchema.pre("save", async function () {
     this.password = hash;
 });
 
-userSchema.methods.comparePassword = async function (password) {
+userSchema.methods.comparePassword = async (password) => {
     return await bcrypt.compare(password, this.password);
 }
 

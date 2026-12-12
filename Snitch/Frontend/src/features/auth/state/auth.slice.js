@@ -20,5 +20,6 @@ const authSlice = createSlice({
     }
 })
 
+
 export const { setError, setLoading, setUser } = authSlice.actions
 export default authSlice.reducer

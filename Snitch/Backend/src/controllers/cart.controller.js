@@ -32,7 +32,7 @@ export const addToCart = async (req, res) => {
     const cart = (await cartModel.findOne({ user: req.user._id })) ||
         (await cartModel.create({ user: req.user._id }))
 
-    const isProductAlreadyInCart = cart.items.some(item => item.product.toString() === productId && item.variant?.toString() === variantId)
+    const isProductAlreadyInCart = cart.items.some(item => item.product.toString() === productId && item.variant?.toString() === variantId) // returns boolean
 
     if (isProductAlreadyInCart) {
         const quantityInCart = cart.items.find(item => item.product.toString() === productId && item.variant?.toString() === variantId).quantity
