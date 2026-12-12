@@ -64,3 +64,7 @@ kubectl autoscale deployment express-deployment \
   --cpu=50
 
   cpu percent 50 se jyada toh pods badhna chalu
+
+  ingress-ready=true issue ho skta hai
+  then run this
+  kubectl label node desktop-control-plane ingress-ready=true

@@ -27,9 +27,9 @@ const rl = readline.createInterface({
 });
 
 
-// const name = await rl.question("what is your name? ");
-// console.log(`Hello ${name}`);
-// rl.close();
+const name = await rl.question("what is your name? ");
+console.log(`Hello ${name}`);
+rl.close();
 
 
 // langchain helps in communicating with any ai service providers in the best way
@@ -49,19 +49,20 @@ const agent = createAgent({
 })
 
 
-// with  readline agar readline/promises use krenga toh directly await kr skta hai user input ko without creating a promise
-// while (true) {
-//   const userInput = await new Promise((resolve) => {
-//     rl.question("You: ", (input) => {
-//       resolve(input);
-//     });
-//   });
 
-//   if (userInput.toLowerCase() === "exit") {
-//     console.log("Exiting the chat...");
-//     break;
-//   }
-// }
+// with  readline agar readline/promises use krenga toh directly await kr skta hai user input ko without creating a promise
+while (true) {
+  const userInput = await new Promise((resolve) => {
+    rl.question("You: ", (input) => {
+      resolve(input);
+    });
+  });
+
+  if (userInput.toLowerCase() === "exit") {
+    console.log("Exiting the chat...");
+    break;
+  }
+}
 
 const messages = [];
 
