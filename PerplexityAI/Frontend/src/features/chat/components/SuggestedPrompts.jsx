@@ -20,15 +20,15 @@ const SuggestedPrompts = ({ onSelect, disabled = false, cardRefs }) => (
                 type="button"
                 onClick={() => onSelect?.(text)}
                 disabled={disabled}
-                className="group relative flex h-full flex-col items-start gap-2.5 rounded-xl border border-border-hairline bg-surface-2 p-4 text-left transition-all duration-200 hover:border-cyan-400/30 hover:shadow-card hover:-translate-y-0.5 focus-visible:ring-2 focus-visible:ring-accent-subtle focus-visible:outline-none disabled:cursor-not-allowed disabled:opacity-50 cursor-pointer"
+                className="group relative flex h-full cursor-pointer flex-col items-start gap-2.5 rounded-2xl border border-white/[0.08] bg-[#0F1217] p-4 text-left transition-all duration-200 hover:border-white/[0.16] hover:bg-[#141820] hover:-translate-y-0.5 focus-visible:ring-2 focus-visible:ring-[#38BDF8]/40 focus-visible:outline-none disabled:cursor-not-allowed disabled:opacity-50"
             >
-                <Icon className="h-3.5 w-3.5 text-text-muted shrink-0 transition-colors group-hover:text-text-secondary" aria-hidden="true" />
-                <span className="flex-1 w-full text-sm text-text-primary line-clamp-2 leading-snug">
+                <Icon className="h-3.5 w-3.5 shrink-0 text-[#63666E] transition-colors group-hover:text-[#A1A1AA]" aria-hidden="true" />
+                <span className="line-clamp-2 w-full flex-1 text-sm leading-snug text-[#ECEBE6]">
                     {text}
                 </span>
-                <span className="text-[11px] text-text-muted">{hint}</span>
+                <span className="font-mono text-[10px] uppercase tracking-[0.14em] text-[#4B4E55]">{hint}</span>
                 <ChevronRight
-                    className="absolute right-3 bottom-3 h-3.5 w-3.5 text-text-muted opacity-0 translate-x-1 transition-all duration-200 group-hover:opacity-100 group-hover:translate-x-0 group-hover:text-cyan-400"
+                    className="absolute right-3 bottom-3 h-3.5 w-3.5 translate-x-1 text-[#4B4E55] opacity-0 transition-all duration-200 group-hover:translate-x-0 group-hover:text-[#A1A1AA] group-hover:opacity-100"
                     aria-hidden="true"
                 />
             </button>

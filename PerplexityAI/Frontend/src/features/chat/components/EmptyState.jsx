@@ -3,6 +3,7 @@ import { Paperclip, Mic, Send, Square, ArrowUpRight, Globe, Cpu, BookOpen, Code,
 import BulldogLogo from "../../../components/brand/BulldogLogo";
 import { gsap, motionOK, useGSAP, EASE, DURATION } from "../../../lib/gsap";
 import { cn } from "../../../lib/cn";
+import ModelSelector from "./ModelSelector";
 
 const CATEGORIES = ["All", "Web", "Tech", "Research", "Code", "News"];
 
@@ -147,27 +148,29 @@ const EmptyState = ({ onSelect, disabled = false, isStreaming = false }) => {
       aria-label="Empty state - start a new conversation"
     >
       <div className="w-full max-w-2xl">
-        {/* Minimal monochrome brand mark (24px) with subtle pulse on teal dot */}
+        {/* Apex emblem (40px) in a dark badge — amber eye marks the brand */}
         <div
           ref={logoRef}
-          className="flex justify-center mb-6"
+          className="mb-6 flex justify-center"
           aria-hidden="true"
         >
-          <BulldogLogo className="h-6 w-6" animated />
+          <div className="flex h-16 w-16 items-center justify-center rounded-2xl border border-white/[0.08] bg-[#111419] shadow-[inset_0_1px_0_0_rgba(255,255,255,0.06),0_18px_40px_-20px_rgba(0,0,0,0.9)]">
+            <BulldogLogo className="h-10 w-10 text-[#F4F3EF]" animated />
+          </div>
         </div>
 
         {/* Eyebrow mono label */}
         <p
           ref={eyebrowRef}
-          className="text-[11px] font-mono uppercase tracking-widest text-text-muted text-center mb-3"
+          className="mb-3 text-center font-mono text-[10px] uppercase tracking-[0.28em] text-[#63666E]"
         >
           OI · LIVE WEB SEARCH
         </p>
 
-        {/* Refined headline with "understand" in italic serif */}
+        {/* Editorial headline with "understand" in serif italic */}
         <h1
           ref={headlineRef}
-          className="text-[36px] sm:text-[40px] font-medium tracking-tight text-text-primary text-center leading-tight mb-8"
+          className="mb-8 text-center text-[36px] font-medium leading-tight tracking-tight text-[#F4F3EF] sm:text-[42px]"
         >
           What do you want to{" "}
           <span className="font-serif italic font-normal">understand</span>?
@@ -180,11 +183,10 @@ const EmptyState = ({ onSelect, disabled = false, isStreaming = false }) => {
         >
           <div
             className={cn(
-              "relative flex items-center gap-2 rounded-2xl border bg-surface-2 transition-all duration-200",
-              "border-border-hairline",
-              "before:absolute before:inset-0 before:rounded-2xl before:border-t before:border-white/4 before:pointer-events-none",
-              "focus-within:border-accent focus-within:ring-1 focus-within:ring-accent focus-within:ring-accent-subtle",
-              composerFocused && "border-accent ring-1 ring-accent ring-accent-subtle"
+              "relative flex items-center gap-2 rounded-2xl border bg-[#0F1217] transition-all duration-200",
+              "shadow-[inset_0_1px_0_0_rgba(255,255,255,0.05),0_20px_40px_-24px_rgba(0,0,0,0.9)]",
+              "border-white/[0.09]",
+              composerFocused && "border-[#38BDF8]/40 ring-1 ring-[#38BDF8]/25"
             )}
           >
             {/* Attach button - left */}
@@ -192,17 +194,20 @@ const EmptyState = ({ onSelect, disabled = false, isStreaming = false }) => {
               type="button"
               disabled={disabled || isStreaming}
               className={cn(
-                "flex h-10 w-10 shrink-0 items-center justify-center rounded-xl",
-                "text-text-muted hover:text-text-secondary hover:bg-surface-hover",
+                "flex h-10 w-10 shrink-0 cursor-pointer items-center justify-center rounded-xl",
+                "text-[#63666E] hover:bg-white/[0.045] hover:text-zinc-300",
                 "transition-colors duration-150",
                 "disabled:cursor-not-allowed disabled:opacity-40",
-                "focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-accent"
+                "focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-[#38BDF8]/50"
               )}
               title="Attach files (Soon)"
               aria-label="Attach files - coming soon"
             >
               <Paperclip className="h-5 w-5" aria-hidden="true" />
             </button>
+
+            {/* Model selector */}
+            <ModelSelector isStreaming={isStreaming} disabled={disabled} />
 
             {/* Textarea - center, flexible */}
             <textarea
@@ -212,11 +217,11 @@ const EmptyState = ({ onSelect, disabled = false, isStreaming = false }) => {
               onFocus={() => setComposerFocused(true)}
               onBlur={() => setComposerFocused(false)}
               disabled={disabled || isStreaming}
-              placeholder="Ask Oi anything... (Press Enter to send)"
+              placeholder="Ask OI anything... (Press Enter to send)"
               className={cn(
                 "flex-1 min-h-[56px] max-h-[180px] px-4 py-3.5",
-                "bg-transparent text-text-primary placeholder:text-text-muted",
-                "text-base leading-relaxed",
+                "bg-transparent text-[#F4F3EF] placeholder:text-[#52555C]",
+                "text-[15px] leading-relaxed",
                 "resize-none border-none outline-none",
                 "font-sans",
                 "disabled:cursor-not-allowed disabled:opacity-50"
@@ -231,11 +236,11 @@ const EmptyState = ({ onSelect, disabled = false, isStreaming = false }) => {
                 type="button"
                 disabled={disabled || isStreaming}
                 className={cn(
-                  "flex h-10 w-10 shrink-0 items-center justify-center rounded-xl",
-                  "text-text-muted hover:text-text-secondary hover:bg-surface-hover",
+                  "flex h-10 w-10 shrink-0 cursor-pointer items-center justify-center rounded-xl",
+                  "text-[#63666E] hover:bg-white/[0.045] hover:text-zinc-300",
                   "transition-colors duration-150",
                   "disabled:cursor-not-allowed disabled:opacity-40",
-                  "focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-accent"
+                  "focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-[#38BDF8]/50"
                 )}
                 title="Voice input (Soon)"
                 aria-label="Voice input - coming soon"
@@ -243,7 +248,7 @@ const EmptyState = ({ onSelect, disabled = false, isStreaming = false }) => {
                 <Mic className="h-5 w-5" aria-hidden="true" />
               </button>
 
-              {/* SOLID IVORY circular Send button (transforms to Stop square while streaming) */}
+              {/* Ivory send disc (becomes a crimson stop while streaming) */}
               <button
                 type="button"
                 onClick={() => {
@@ -259,19 +264,18 @@ const EmptyState = ({ onSelect, disabled = false, isStreaming = false }) => {
                 }}
                 disabled={disabled || !textareaValue.trim()}
                 className={cn(
-                  "flex h-10 w-10 shrink-0 items-center justify-center rounded-full",
-                  "bg-cta-bg text-cta-text",
-                  "hover:bg-cta-hover",
-                  "transition-all duration-200",
-                  "disabled:cursor-not-allowed disabled:opacity-40 disabled:hover:bg-cta-bg",
-                  "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-offset-2 focus-visible:ring-offset-surface-2",
-                  isStreaming && "rounded-md"
+                  "flex h-10 w-10 shrink-0 items-center justify-center rounded-full transition-all duration-200",
+                  textareaValue.trim() && !disabled
+                    ? "cursor-pointer bg-[#F4F3EF] text-[#08090B] hover:bg-white"
+                    : "cursor-not-allowed bg-white/[0.06] text-zinc-600",
+                  isStreaming && "rounded-md bg-[#EF4444] text-white",
+                  "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#38BDF8]/60 focus-visible:ring-offset-2 focus-visible:ring-offset-[#07080A]"
                 )}
                 aria-label={isStreaming ? "Stop generation" : "Send message"}
                 title={isStreaming ? "Stop" : "Send"}
               >
                 {isStreaming ? (
-                  <Square className="h-4 w-4" aria-hidden="true" />
+                  <Square className="h-4 w-4 fill-current" aria-hidden="true" />
                 ) : (
                   <Send className="h-4.5 w-4.5 rotate-45" aria-hidden="true" />
                 )}
@@ -280,8 +284,8 @@ const EmptyState = ({ onSelect, disabled = false, isStreaming = false }) => {
           </div>
 
           {/* Tiny muted hint line below composer */}
-          <p className="mt-2.5 text-center text-[11px] font-mono text-text-muted">
-            Oi searches the live web and cites its sources · Shift+Enter for new line
+          <p className="mt-2.5 text-center font-mono text-[10px] text-[#4B4E55]">
+            OI searches the live web and cites its sources · Shift+Enter for new line
           </p>
         </div>
 
@@ -297,12 +301,12 @@ const EmptyState = ({ onSelect, disabled = false, isStreaming = false }) => {
                 onClick={() => handleCategoryClick(category)}
                 disabled={disabled}
                 className={cn(
-                  "px-3 py-1.5 text-[12px] font-medium font-mono rounded-full transition-all duration-150",
-                  "focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-accent",
+                  "cursor-pointer rounded-full px-3.5 py-1.5 font-mono text-[11px] uppercase tracking-[0.14em] transition-all duration-150",
+                  "focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-[#38BDF8]/50",
                   "disabled:cursor-not-allowed disabled:opacity-50",
                   isActive
-                    ? "bg-cta-bg text-cta-text border-border-hairline shadow-[0_0_0_1px_rgba(255,255,255,0.08)]"
-                    : "bg-transparent text-text-muted border border-border-hairline hover:text-text-secondary hover:border-border-strong hover:bg-surface-hover"
+                    ? "border border-[#F4F3EF] bg-[#F4F3EF] text-[#08090B]"
+                    : "border border-white/[0.08] bg-transparent text-[#63666E] hover:border-white/[0.14] hover:bg-white/[0.045] hover:text-[#A1A1AA]"
                 )}
                 aria-pressed={isActive}
                 aria-label={`Filter by ${category}`}
@@ -323,29 +327,28 @@ const EmptyState = ({ onSelect, disabled = false, isStreaming = false }) => {
               onClick={() => handlePromptClick(prompt.text)}
               disabled={disabled || isStreaming}
               className={cn(
-                "prompt-card group relative flex items-start gap-3 rounded-xl",
-                "border border-border-hairline bg-surface-2 p-3.5 text-left",
+                "prompt-card group relative flex cursor-pointer items-start gap-3 rounded-2xl",
+                "border border-white/[0.08] bg-[#0F1217] p-3.5 text-left",
                 "transition-all duration-200",
-                "hover:border-border-strong hover:bg-surface-hover hover:shadow-card hover:-translate-y-0.5",
-                "focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-accent",
-                "disabled:cursor-not-allowed disabled:opacity-50",
-                "cursor-pointer"
+                "hover:border-white/[0.16] hover:bg-[#141820] hover:-translate-y-0.5",
+                "focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-[#38BDF8]/50",
+                "disabled:cursor-not-allowed disabled:opacity-50"
               )}
               role="listitem"
             >
-              <span className="flex h-8 w-8 shrink-0 mt-0.5 items-center justify-center rounded-lg bg-surface-1 text-text-muted">
+              <span className="mt-0.5 flex h-7 w-7 shrink-0 items-center justify-center rounded-lg border border-white/[0.06] bg-white/[0.04] text-[#63666E] transition-colors group-hover:text-[#A1A1AA]">
                 <prompt.icon className="h-3.5 w-3.5" aria-hidden="true" />
               </span>
               <span className="min-w-0 flex-1">
-                <span className="block text-sm text-text-primary leading-snug">
+                <span className="block text-[13px] leading-snug text-[#ECEBE6]">
                   {prompt.text}
                 </span>
               </span>
               <ArrowUpRight
                 className={cn(
-                  "h-4 w-4 shrink-0 mt-0.5 text-text-muted opacity-0",
+                  "mt-0.5 h-4 w-4 shrink-0 text-[#4B4E55] opacity-0",
                   "transition-all duration-200",
-                  "group-hover:translate-x-0.5 group-hover:opacity-100 group-hover:text-accent"
+                  "group-hover:translate-x-0.5 group-hover:text-[#A1A1AA] group-hover:opacity-100"
                 )}
                 aria-hidden="true"
               />

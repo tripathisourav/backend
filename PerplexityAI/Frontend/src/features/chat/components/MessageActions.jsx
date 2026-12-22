@@ -3,7 +3,7 @@ import { toast } from "sonner";
 import { CLIENT_URL } from "../../../config/constants";
 
 const ACTION_CLASS =
-    "inline-flex items-center gap-1 rounded-md px-2 py-1 text-[11px] text-muted transition-colors hover:bg-hover hover:text-primary focus-visible:ring-2 focus-visible:ring-cyan-400/60 focus-visible:outline-none disabled:cursor-not-allowed disabled:opacity-40 cursor-pointer";
+    "inline-flex cursor-pointer items-center gap-1.5 rounded-md px-2 py-1 text-[11px] text-zinc-500 transition-colors hover:bg-white/[0.045] hover:text-zinc-200 focus-visible:ring-2 focus-visible:ring-[#38BDF8]/50 focus-visible:outline-none disabled:cursor-not-allowed disabled:opacity-40";
 
 /** Copy / regenerate / share controls under an AI answer. */
 const MessageActions = ({ content, chatId, isLast, isStreaming, onRegenerate }) => {

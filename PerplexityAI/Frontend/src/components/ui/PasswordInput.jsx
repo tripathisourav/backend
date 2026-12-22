@@ -20,7 +20,7 @@ export const PasswordInput = forwardRef(function PasswordInput(
                     onClick={() => setVisible((current) => !current)}
                     aria-label={visible ? "Hide password" : "Show password"}
                     aria-pressed={visible}
-                    className="rounded-lg p-2 text-muted transition-colors hover:bg-hover hover:text-primary focus-visible:ring-2 focus-visible:ring-cyan-400/60 focus-visible:outline-none"
+                    className="cursor-pointer rounded-lg p-2 text-[#63666E] transition-colors hover:bg-white/[0.045] hover:text-[#F4F3EF] focus-visible:ring-2 focus-visible:ring-[#38BDF8]/60 focus-visible:outline-none"
                 >
                     {visible ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
                 </button>

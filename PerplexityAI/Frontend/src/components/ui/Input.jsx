@@ -14,7 +14,7 @@ export const Input = forwardRef(function Input(
             {label && (
                 <label
                     htmlFor={inputId}
-                    className="mb-2 block text-[11px] font-semibold uppercase tracking-wider text-muted"
+                    className="mb-2 block font-mono text-[10px] font-medium uppercase tracking-[0.18em] text-[#63666E]"
                 >
                     {label}
                 </label>
@@ -26,11 +26,12 @@ export const Input = forwardRef(function Input(
                     aria-invalid={error ? true : undefined}
                     aria-describedby={error ? `${inputId}-error` : undefined}
                     className={cn(
-                        "w-full rounded-xl border border-subtle bg-black/40 px-4 py-3 text-sm text-primary placeholder:text-muted/70",
+                        "w-full rounded-xl border border-white/[0.09] bg-[#08090C] px-4 py-3 text-sm text-[#F4F3EF]",
+                        "placeholder:text-[#52555C]",
                         "outline-none transition-all duration-200",
-                        "focus:border-cyan-400/50 focus:ring-2 focus:ring-cyan-400/20",
+                        "focus:border-[#38BDF8]/50 focus:ring-2 focus:ring-[#38BDF8]/25",
                         "disabled:cursor-not-allowed disabled:opacity-60",
-                        error && "border-danger/60 focus:border-danger/60 focus:ring-danger/20",
+                        error && "border-[#EF4444]/60 focus:border-[#EF4444]/60 focus:ring-[#EF4444]/20",
                         rightAddon && "pr-12",
                         className
                     )}
@@ -41,7 +42,7 @@ export const Input = forwardRef(function Input(
                 )}
             </div>
             {error && (
-                <p id={`${inputId}-error`} className="mt-1.5 text-xs text-danger">
+                <p id={`${inputId}-error`} className="mt-1.5 text-xs text-[#EF4444]">
                     {error}
                 </p>
             )}
@@ -50,3 +51,4 @@ export const Input = forwardRef(function Input(
 });
 
 export default Input;
+

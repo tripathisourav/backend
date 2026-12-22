@@ -29,14 +29,14 @@ const ScanPanel = ({ eyebrow, title, highlight, subtitle, tags = [], className }
             aria-hidden="true"
             className="pointer-events-none absolute -left-24 top-1/4 h-[360px] w-[360px] rounded-full"
             style={{
-                background: "radial-gradient(ellipse at center, rgba(94, 234, 212, 0.04) 0%, transparent 70%)",
+                background: "radial-gradient(ellipse at center, rgba(56, 189, 248, 0.03) 0%, transparent 70%)",
             }}
         />
         <div
             aria-hidden="true"
             className="pointer-events-none absolute -right-24 bottom-0 h-[320px] w-[320px] rounded-full"
             style={{
-                background: "radial-gradient(ellipse at center, rgba(94, 234, 212, 0.03) 0%, transparent 70%)",
+                background: "radial-gradient(ellipse at center, rgba(255, 255, 255, 0.02) 0%, transparent 70%)",
             }}
         />
 
@@ -47,7 +47,7 @@ const ScanPanel = ({ eyebrow, title, highlight, subtitle, tags = [], className }
                 </div>
             </div>
             <div>
-                <p className="text-lg font-bold tracking-tight text-primary">Oi</p>
+                <p className="text-lg font-bold tracking-tight text-primary">OI</p>
             </div>
         </div>
 

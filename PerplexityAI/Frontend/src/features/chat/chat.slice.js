@@ -9,6 +9,7 @@ function createChatEntry({
     lastUpdated,
     messages = [],
     loaded = false,
+    model = null,
 }) {
     return {
         id,
@@ -17,6 +18,7 @@ function createChatEntry({
         lastUpdated: lastUpdated ?? timestamp(),
         messages,
         loaded,
+        model,
     };
 }
 
@@ -25,6 +27,8 @@ function findMessage(state, chatId, messageId) {
     if (!chat) return null;
     return chat.messages.find((message) => message.id === messageId) ?? null;
 }
+
+const STORAGE_KEY = "oi:selectedModelId";
 
 const chatSlice = createSlice({
     name: "chat",
@@ -37,6 +41,12 @@ const chatSlice = createSlice({
         pagination: { page: 1, hasMore: false },
         streamingChatId: null,
         streamingMessageId: null,
+        // Models state
+        availableModels: [],
+        defaultModelId: null,
+        selectedModelId: null,
+        modelsLoading: false,
+        modelsError: null,
     },
     reducers: {
         /** Replaces the chat list while keeping already-loaded message threads. */
@@ -151,6 +161,50 @@ const chatSlice = createSlice({
             chat.messages = messages;
             chat.loaded = true;
         },
+        /** Sets the available models list from the API. */
+        setAvailableModels: (state, action) => {
+            const { models, defaultModelId } = action.payload;
+            state.availableModels = models;
+            state.modelsLoading = false;
+            state.modelsError = null;
+
+            // Never lock onto a model whose provider key is missing.
+            const firstAvailableId = models.find((m) => m.available)?.id ?? null;
+            const resolvedDefaultId =
+                models.find((m) => m.id === defaultModelId && m.available)?.id ?? firstAvailableId;
+
+            state.defaultModelId = resolvedDefaultId ?? defaultModelId;
+
+            // Validate current selection against fetched models
+            if (state.selectedModelId) {
+                const isValid = models.some((m) => m.id === state.selectedModelId && m.available);
+                if (!isValid) {
+                    state.selectedModelId = state.defaultModelId;
+                }
+            } else {
+                state.selectedModelId = state.defaultModelId;
+            }
+        },
+        /** Sets the selected model ID and persists to localStorage. */
+        setSelectedModelId: (state, action) => {
+            const modelId = action.payload;
+            const model = state.availableModels.find((m) => m.id === modelId);
+            if (model && model.available) {
+                state.selectedModelId = modelId;
+                try {
+                    localStorage.setItem(STORAGE_KEY, modelId);
+                } catch {
+                    // Ignore localStorage errors
+                }
+            }
+        },
+        setModelsLoading: (state, action) => {
+            state.modelsLoading = action.payload;
+        },
+        setModelsError: (state, action) => {
+            state.modelsError = action.payload;
+            state.modelsLoading = false;
+        },
         addNewMessage: (state, action) => {
             const { chatId, id, role, content, createdAt } = action.payload;
             const chat = state.chats[chatId];
@@ -238,6 +292,10 @@ export const {
     finalizeStreamingMessage,
     updateMessage,
     removeMessage,
+    setAvailableModels,
+    setSelectedModelId,
+    setModelsLoading,
+    setModelsError,
 } = chatSlice.actions;
 
 export default chatSlice.reducer;

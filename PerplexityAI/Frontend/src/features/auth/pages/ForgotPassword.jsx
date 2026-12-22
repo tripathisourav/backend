@@ -49,20 +49,20 @@ const ForgotPassword = () => {
                     }
                 />
 
-                <Card className="p-6 shadow-card sm:p-8">
+                <Card className="p-6 sm:p-8">
                     {sent ? (
                         <div className="auth-field space-y-4 text-center">
-                            <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-full bg-cyan-400/10">
-                                <MailCheck className="h-6 w-6 text-cyan-300" aria-hidden="true" />
+                            <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-full border border-white/[0.08] bg-[#111419]">
+                                <MailCheck className="h-5 w-5 text-[#F59E0B]" aria-hidden="true" />
                             </div>
-                            <p className="text-sm leading-relaxed text-secondary">
+                            <p className="text-sm leading-relaxed text-[#A1A1AA]">
                                 If an account exists for{" "}
-                                <span className="text-cyan-300">{email.trim()}</span>, a reset link has
-                                been sent. Follow it to choose a new password.
+                                <span className="font-medium text-[#F4F3EF]">{email.trim()}</span>, a reset
+                                link has been sent. Follow it to choose a new password.
                             </p>
                             <Link
                                 to="/login"
-                                className="inline-flex h-12 w-full items-center justify-center gap-2 rounded-xl border border-strong text-sm font-medium text-primary transition-colors hover:border-cyan-400/40 hover:bg-hover focus-visible:ring-2 focus-visible:ring-cyan-400/60 focus-visible:outline-none"
+                                className="inline-flex h-12 w-full items-center justify-center gap-2 rounded-xl border border-white/[0.10] font-medium text-[#F4F3EF] transition-colors hover:border-white/[0.18] hover:bg-white/[0.045] focus-visible:ring-2 focus-visible:ring-[#38BDF8]/60 focus-visible:outline-none"
                             >
                                 <ArrowLeft className="h-4 w-4" aria-hidden="true" />
                                 Back to sign in
@@ -91,11 +91,11 @@ const ForgotPassword = () => {
                     )}
                 </Card>
 
-                <p className="auth-field text-center text-sm text-secondary">
+                <p className="auth-field text-center text-sm text-[#A1A1AA]">
                     Remembered it?{" "}
                     <Link
                         to="/login"
-                        className="font-semibold text-cyan-400 transition-colors hover:text-cyan-300"
+                        className="font-medium text-zinc-300 underline-offset-4 transition-colors hover:text-white hover:underline"
                     >
                         Back to sign in
                     </Link>

@@ -16,6 +16,10 @@ const chatSchema = new mongoose.Schema(
             type: Boolean,
             default: false,
         },
+        model: {
+            type: String,
+            default: null,
+        },
     },
     { timestamps: true }
 );

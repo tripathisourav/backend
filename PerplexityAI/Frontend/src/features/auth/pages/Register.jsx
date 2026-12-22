@@ -13,7 +13,7 @@ const PANEL = {
     title: "Search the web like",
     highlight: "you mean it",
     subtitle: "Real-time answers with citations. No fluff, no paywalls.",
-    tags: ["Minimal features"],
+    tags: ["Live web search with sources", "Private threads, zero noise", "Fast streaming answers"],
 };
 
 const Register = () => {
@@ -60,21 +60,21 @@ const Register = () => {
     return (
         <AuthLayout panel={PANEL}>
             <div ref={scopeRef} className="space-y-6">
-                <AuthHeader title="Create your account" subtitle="Join Oi and start searching" ref={logoRef} />
+                <AuthHeader title="Create your account" subtitle="Join OI and start searching" ref={logoRef} />
 
-                <Card className="p-6 shadow-card sm:p-8">
+                <Card className="p-6 sm:p-8">
                     {pendingEmail && (
-                        <div className="auth-field mb-4 rounded-xl border border-cyan-400/30 bg-cyan-400/[0.07] p-4">
+                        <div className="auth-field mb-4 rounded-xl border border-white/[0.08] bg-white/[0.03] p-4">
                             <div className="flex items-start gap-3">
-                                <Mail className="mt-0.5 h-4 w-4 shrink-0 text-cyan-300" aria-hidden="true" />
+                                <Mail className="mt-0.5 h-4 w-4 shrink-0 text-[#F59E0B]" aria-hidden="true" />
                                 <div className="min-w-0 flex-1">
-                                    <p className="text-sm font-semibold text-primary">
+                                    <p className="text-sm font-semibold text-[#F4F3EF]">
                                         Verification email sent
                                     </p>
-                                    <p className="mt-1 text-xs leading-relaxed text-secondary">
+                                    <p className="mt-1 text-xs leading-relaxed text-[#A1A1AA]">
                                         We sent a verification link to{" "}
-                                        <span className="text-cyan-300">{pendingEmail}</span>. Click it to
-                                        activate your account.
+                                        <span className="font-medium text-[#F4F3EF]">{pendingEmail}</span>. Click
+                                        it to activate your account.
                                     </p>
                                 </div>
                                 <Button
@@ -137,11 +137,11 @@ const Register = () => {
                     </form>
                 </Card>
 
-                <p className="auth-field text-center text-sm text-secondary">
+                <p className="auth-field text-center text-sm text-[#A1A1AA]">
                     Already have an account?{" "}
                     <Link
                         to="/login"
-                        className="font-semibold text-cyan-400 transition-colors hover:text-cyan-300"
+                        className="font-medium text-zinc-300 underline-offset-4 transition-colors hover:text-white hover:underline"
                     >
                         Sign in
                     </Link>

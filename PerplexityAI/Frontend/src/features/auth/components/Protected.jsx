@@ -17,12 +17,12 @@ const Protected = ({ children }) => {
                 <AuroraBackground />
                 <div className="relative z-10 flex flex-col items-center gap-5">
                     <div className="relative">
-                        <div className="absolute inset-0 rounded-2xl bg-cyan-500/20 blur-xl" aria-hidden="true" />
-                        <div className="relative flex h-16 w-16 items-center justify-center rounded-2xl border border-strong/60 bg-elevated shadow-card">
-                            <BulldogLogo className="h-11 w-11" animated />
+                        <div className="absolute inset-0 rounded-2xl bg-[#F4F3EF]/10 blur-xl" aria-hidden="true" />
+                        <div className="relative flex h-16 w-16 items-center justify-center rounded-2xl border border-white/[0.10] bg-[#111419] shadow-panel">
+                            <BulldogLogo className="h-11 w-11 text-[#F4F3EF]" animated />
                         </div>
                     </div>
-                    <p className="text-[11px] font-semibold uppercase tracking-[0.2em] text-muted">
+                    <p className="font-mono text-[10px] uppercase tracking-[0.3em] text-[#63666E]">
                         Authenticating
                     </p>
                 </div>

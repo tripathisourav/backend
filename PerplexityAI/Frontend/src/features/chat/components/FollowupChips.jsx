@@ -37,11 +37,11 @@ const FollowupChips = ({ followups = [], onSelect, disabled = false }) => {
                         type="button"
                         onClick={() => onSelect?.(text)}
                         disabled={disabled}
-                        className="group inline-flex items-center justify-between gap-2 rounded-md border border-border-hairline bg-surface-1 px-3 py-2 text-sm text-text-secondary transition-colors hover:bg-surface-2 hover:border-border-strong hover:text-text-primary focus-visible:ring-2 focus-visible:ring-accent-focus focus-visible:outline-none disabled:cursor-not-allowed disabled:opacity-50 cursor-pointer"
+                        className="group inline-flex cursor-pointer items-center justify-between gap-2 rounded-xl border border-white/[0.08] bg-transparent px-3 py-2 text-[13px] text-[#A1A1AA] transition-colors hover:border-white/[0.12] hover:bg-white/[0.05] hover:text-[#F4F3EF] focus-visible:ring-2 focus-visible:ring-[#38BDF8]/40 focus-visible:outline-none disabled:cursor-not-allowed disabled:opacity-50"
                     >
-                        <span className="text-left flex-1">{text}</span>
+                        <span className="flex-1 text-left">{text}</span>
                         <ArrowUpRight
-                            className="flex-shrink-0 h-4 w-4 text-text-muted transition-colors group-hover:text-text-primary"
+                            className="h-4 w-4 flex-shrink-0 text-[#63666E] transition-colors group-hover:text-[#F4F3EF]"
                             aria-hidden="true"
                         />
                     </button>

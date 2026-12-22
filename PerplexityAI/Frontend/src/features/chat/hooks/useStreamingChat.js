@@ -96,7 +96,7 @@ export function useStreamingChat() {
                         "Content-Type": "application/json",
                         Accept: "text/event-stream",
                     },
-                    body: JSON.stringify({ message, chatId }),
+                    body: JSON.stringify({ message, ...(chatId ? { chatId } : {}), model: options.model }),
                     signal: controller.signal,
                 });
 

@@ -1,19 +1,23 @@
 :root {
   /* Canvas / void */
-  --color-void: #090A0C;
+  --color-void: #07080A;
   /* Sidebar / surface-1 */
-  --color-surface-1: #0D0F12;
+  --color-surface-1: #0B0D10;
   /* Elevated card / surface-2 */
-  --color-surface-2: #13161B;
+  --color-surface-2: #111419;
+  /* Raised plates (user bubbles, hover cards) */
+  --color-surface-raised: #15181E;
   /* Surface hover */
   --color-surface-hover: rgba(255, 255, 255, 0.045);
   /* Hairline border */
-  --color-border-hairline: rgba(255, 255, 255, 0.07);
+  --color-border-hairline: rgba(255, 255, 255, 0.08);
   /* Border strong */
-  --color-border-strong: rgba(255, 255, 255, 0.12);
+  --color-border-strong: rgba(255, 255, 255, 0.14);
 
   /* Primary text - warm ivory white */
   --color-text-primary: #F4F3EF;
+  /* Long-form body text on the canvas */
+  --color-text-body: #ECEBE6;
   /* Ivory alias for primary - used for pin active state */
   --color-ivory: #F4F3EF;
   /* Secondary text */
@@ -23,13 +27,17 @@
 
   /* Primary CTA - solid warm ivory/off-white with dark ink text */
   --color-cta-bg: #F4F3EF;
-  --color-cta-text: #0A0B0D;
+  --color-cta-text: #08090B;
   --color-cta-hover: #FFFFFF;
 
-  /* Accent (focus ring, active indicator, streaming caret) - refined ice/teal */
-  --color-accent: #5EEAD4;
-  --color-accent-subtle: rgba(94, 234, 212, 0.15);
-  --color-accent-focus: rgba(94, 234, 212, 0.35);
+  /* Accent (focus ring, streaming caret) - ice cyan */
+  --color-accent: #38BDF8;
+  --color-accent-subtle: rgba(56, 189, 248, 0.15);
+  --color-accent-focus: rgba(56, 189, 248, 0.35);
+
+  /* Brand accent - tactical amber (emblem eye, active chat bar, tiny badges) */
+  --color-amber: #F59E0B;
+  --color-amber-subtle: rgba(245, 158, 11, 0.12);
 
   /* Semantic colors - subtle variants only for toasts/errors/status dots */
   --color-semantic-success: rgba(16, 185, 129, 0.15);
@@ -39,6 +47,10 @@
   --color-semantic-error: rgba(239, 68, 68, 0.15);
   --color-semantic-error-text: #EF4444;
 
+  /* Danger / stop */
+  --color-danger: #EF4444;
+  --color-danger-subtle: rgba(239, 68, 68, 0.12);
+
   /* Card depth */
   --color-card-bg: var(--color-surface-2);
   --color-card-border: var(--color-border-hairline);
@@ -46,6 +58,9 @@
   --shadow-card: 0 1px 0 0 var(--color-card-inner-highlight) inset,
     0 20px 40px -12px rgba(0, 0, 0, 0.5),
     0 8px 16px -8px rgba(0, 0, 0, 0.3);
+  --shadow-panel: 0 1px 0 0 rgba(255, 255, 255, 0.05) inset,
+    0 24px 60px -24px rgba(0, 0, 0, 0.9),
+    0 2px 10px -4px rgba(0, 0, 0, 0.6);
 
   /* Radii */
   --radius-sm: 6px;
@@ -65,14 +80,29 @@
   --color-void: var(--color-void);
   --color-surface-1: var(--color-surface-1);
   --color-surface-2: var(--color-surface-2);
+  --color-surface-raised: var(--color-surface-raised);
   --color-surface-hover: var(--color-surface-hover);
   --color-border-hairline: var(--color-border-hairline);
   --color-border-strong: var(--color-border-strong);
 
+  /* Short aliases used across the app (border-subtle, bg-hover, text-muted…) */
+  --color-subtle: var(--color-border-hairline);
+  --color-hairline: var(--color-border-hairline);
+  --color-strong: var(--color-border-strong);
+  --color-elevated: var(--color-surface-2);
+  --color-raised: var(--color-surface-raised);
+  --color-hover: var(--color-surface-hover);
+  --color-surface: var(--color-surface-2);
+
   --color-text-primary: var(--color-text-primary);
   --color-text-secondary: var(--color-text-secondary);
   --color-text-muted: var(--color-text-muted);
+  --color-text-body: var(--color-text-body);
   --color-ivory: var(--color-ivory);
+  --color-primary: var(--color-text-primary);
+  --color-secondary: var(--color-text-secondary);
+  --color-muted: var(--color-text-muted);
+  --color-body: var(--color-text-body);
 
   --color-cta-bg: var(--color-cta-bg);
   --color-cta-text: var(--color-cta-text);
@@ -82,12 +112,18 @@
   --color-accent-subtle: var(--color-accent-subtle);
   --color-accent-focus: var(--color-accent-focus);
 
+  --color-amber: var(--color-amber);
+  --color-amber-subtle: var(--color-amber-subtle);
+
   --color-semantic-success: var(--color-semantic-success);
   --color-semantic-success-text: var(--color-semantic-success-text);
   --color-semantic-warning: var(--color-semantic-warning);
   --color-semantic-warning-text: var(--color-semantic-warning-text);
   --color-semantic-error: var(--color-semantic-error);
   --color-semantic-error-text: var(--color-semantic-error-text);
+
+  --color-danger: var(--color-danger);
+  --color-danger-subtle: var(--color-danger-subtle);
 
   --color-card-bg: var(--color-card-bg);
   --color-card-border: var(--color-card-border);
@@ -101,6 +137,7 @@
 
   /* Shadows */
   --shadow-card: var(--shadow-card);
+  --shadow-panel: var(--shadow-panel);
 
   /* Fonts */
   --font-sans: var(--font-sans);

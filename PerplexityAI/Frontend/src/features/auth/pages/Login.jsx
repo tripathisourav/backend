@@ -35,14 +35,14 @@ const Login = () => {
     return (
         <AuthLayout panel={PANEL}>
             <div ref={scopeRef} className="space-y-6">
-                <AuthHeader title="Welcome back" subtitle="Sign in to continue to Oi" ref={logoRef} />
+                <AuthHeader title="Welcome back" subtitle="Sign in to continue to OI" ref={logoRef} />
 
-                <Card className="p-6 shadow-card sm:p-8">
+                <Card className="p-6 sm:p-8">
                     <form onSubmit={handleSubmit} className="space-y-4">
                         {error && (
                             <p
                                 role="alert"
-                                className="rounded-lg border border-danger/30 bg-danger/10 px-4 py-3 text-sm text-red-300"
+                                className="rounded-xl border border-[#EF4444]/30 bg-[#EF4444]/[0.08] px-4 py-3 text-sm text-[#FCA5A5]"
                             >
                                 {error}
                             </p>
@@ -75,7 +75,7 @@ const Login = () => {
                         <div className="auth-field flex justify-end">
                             <Link
                                 to="/forgot-password"
-                                className="text-xs font-medium text-cyan-400 transition-colors hover:text-cyan-300"
+                                className="text-xs font-medium text-zinc-300 underline-offset-4 transition-colors hover:text-white hover:underline"
                             >
                                 Forgot password?
                             </Link>
@@ -89,11 +89,11 @@ const Login = () => {
                     </form>
                 </Card>
 
-                <p className="auth-field text-center text-sm text-secondary">
+                <p className="auth-field text-center text-sm text-[#A1A1AA]">
                     Don&apos;t have an account?{" "}
                     <Link
                         to="/register"
-                        className="font-semibold text-cyan-400 transition-colors hover:text-cyan-300"
+                        className="font-medium text-zinc-300 underline-offset-4 transition-colors hover:text-white hover:underline"
                     >
                         Create one
                     </Link>

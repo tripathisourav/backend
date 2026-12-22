@@ -45,4 +45,10 @@ export function getErrorMessage(error, fallback = "Something went wrong. Please 
     );
 }
 
+/** Fetch available models from the API. */
+export async function getModels() {
+    const { data } = await api.get("/api/models");
+    return data;
+}
+
 export default api;

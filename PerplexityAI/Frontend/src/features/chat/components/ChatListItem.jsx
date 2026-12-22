@@ -5,12 +5,12 @@ import { cn } from "../../../lib/cn";
 import { formatDate } from "../../../lib/format";
 
 const ROW_ACTION =
-    "rounded-md p-1.5 text-muted transition-colors hover:bg-hover hover:text-primary focus-visible:ring-2 focus-visible:ring-primary/60 focus-visible:outline-none cursor-pointer";
+    "cursor-pointer rounded-md p-1.5 text-zinc-500 transition-colors hover:bg-white/[0.08] hover:text-zinc-200 focus-visible:ring-2 focus-visible:ring-[#38BDF8]/50 focus-visible:outline-none";
 
 /**
  * One row in the chat rail: select, inline rename, pin toggle and an
  * animated (collapse) delete.
- * Active state: surface-2 background + left 2px ivory accent bar
+ * Active state: bg-white/[0.05] + border-white/[0.09] + 2px amber left bar
  * Hover: subtle background + reveal action icons
  */
 const ChatListItem = ({ chat, isActive = false, onSelect, onRename, onTogglePin, onDelete }) => {
@@ -66,7 +66,7 @@ const ChatListItem = ({ chat, isActive = false, onSelect, onRename, onTogglePin,
                         onBlur={commit}
                         maxLength={80}
                         aria-label="Chat title"
-                        className="w-full rounded-lg border border-accent/40 bg-surface-1 px-2 py-1.5 text-xs text-primary outline-none"
+                        className="w-full rounded-lg border border-white/[0.12] bg-[#08090C] px-2 py-1.5 text-xs text-[#F4F3EF] outline-none focus:border-[#38BDF8]/50 focus:ring-2 focus:ring-[#38BDF8]/20"
                     />
                 </form>
             ) : (
@@ -74,17 +74,19 @@ const ChatListItem = ({ chat, isActive = false, onSelect, onRename, onTogglePin,
                     type="button"
                     onClick={() => onSelect?.(chat.id)}
                     className={cn(
-                        "flex w-full items-center gap-2.5 rounded-xl border py-2.5 pr-3 pl-2.5 text-left transition-colors cursor-pointer relative",
+                        "relative flex w-full cursor-pointer items-center gap-2.5 rounded-xl border py-2.5 pr-3 pl-2.5 text-left transition-colors",
                         isActive
-                            ? "bg-surface-2 border-subtle"
-                            : "border-transparent hover:bg-hover"
+                            ? "border-white/[0.09] bg-white/[0.05]"
+                            : "border-transparent hover:bg-white/[0.045]"
                     )}
-                    style={isActive ? { borderLeft: "2px solid #F4F3EF" } : undefined}
+                    style={isActive ? { borderLeft: "2px solid #F59E0B" } : undefined}
                 >
                     <MessageSquare
                         className={cn(
                             "h-4 w-4 shrink-0",
-                            isActive ? "text-primary" : "text-muted group-hover:text-secondary"
+                            isActive
+                                ? "text-zinc-200"
+                                : "text-[#63666E] group-hover:text-zinc-400"
                         )}
                         aria-hidden="true"
                     />
@@ -92,20 +94,20 @@ const ChatListItem = ({ chat, isActive = false, onSelect, onRename, onTogglePin,
                         <span className="flex items-center gap-1.5">
                             <span
                                 className={cn(
-                                    "truncate text-sm",
-                                    isActive ? "text-primary" : "text-secondary"
+                                    "truncate text-[13px]",
+                                    isActive ? "font-medium text-[#F4F3EF]" : "text-[#A1A1AA]"
                                 )}
                             >
                                 {chat.title}
                             </span>
                             {chat.pinned && (
                                 <Pin
-                                    className="h-3 w-3 shrink-0 text-primary/60"
+                                    className="h-3 w-3 shrink-0 text-[#F59E0B]"
                                     aria-label="Pinned"
                                 />
                             )}
                         </span>
-                        <span className="mt-0.5 block text-[11px] text-muted font-mono">
+                        <span className="mt-0.5 block font-mono text-[10px] text-[#63666E]">
                             {formatDate(chat.lastUpdated)}
                         </span>
                     </span>
@@ -134,7 +136,7 @@ const ChatListItem = ({ chat, isActive = false, onSelect, onRename, onTogglePin,
                         type="button"
                         onClick={handleDelete}
                         aria-label="Delete chat"
-                        className={cn(ROW_ACTION, "hover:text-red-400")}
+                        className={cn(ROW_ACTION, "hover:text-[#EF4444]")}
                     >
                         <Trash2 className="h-3.5 w-3.5" />
                     </button>

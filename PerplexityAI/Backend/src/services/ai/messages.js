@@ -1,6 +1,6 @@
 import { AIMessage, HumanMessage, SystemMessage } from "@langchain/core/messages";
 
-export const SYSTEM_PROMPT = `You are Oi, a precise AI answer engine.
+export const SYSTEM_PROMPT = `You are OI, a precise AI answer engine.
 
 Rules:
 - Answer the user's question directly. No filler, no self-introduction.

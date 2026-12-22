@@ -1,16 +1,15 @@
 import { useState, useRef, useEffect } from "react";
-import { Menu, Pin, Share2, Copy, MoreHorizontal } from "lucide-react";
+import { Menu, Pin } from "lucide-react";
 import { cn } from "../../../lib/cn";
 
 /**
- * Chat title bar. Double-click the title to rename it inline (PATCH via parent),
- * and toggle the pin from the right-hand controls.
+ * Chat title bar — 52px, blurred void backdrop, hairline rule.
+ * Double-click the title to rename inline (PATCH via parent).
+ * The pin control only appears when the thread is pinned.
  */
 const ChatHeader = ({ title, chatId, pinned = false, onRename, onTogglePin, onOpenSidebar }) => {
     const [editing, setEditing] = useState(false);
     const [draft, setDraft] = useState("");
-    const [showPin, setShowPin] = useState(false);
-    const [showActions, setShowActions] = useState(false);
     const inputRef = useRef(null);
 
     const startEditing = () => {
@@ -33,21 +32,14 @@ const ChatHeader = ({ title, chatId, pinned = false, onRename, onTogglePin, onOp
     }, [editing]);
 
     return (
-        <header
-            className="sticky top-0 z-30 shrink-0 h-[52px] max-h-[56px] border-b border-subtle"
-            style={{
-                background: "rgba(9, 10, 12, 0.85)",
-                backdropFilter: "blur(4px)",
-                WebkitBackdropFilter: "blur(4px)",
-            }}
-        >
+        <header className="sticky top-0 z-30 h-[52px] shrink-0 border-b border-white/[0.07] bg-[#07080A]/85 backdrop-blur-sm">
             <div className="mx-auto flex h-full w-full max-w-3xl items-center justify-between gap-3 px-4">
-                <div className="flex min-w-0 items-center gap-2.5">
+                <div className="flex min-w-0 items-center gap-2">
                     <button
                         type="button"
                         onClick={onOpenSidebar}
                         aria-label="Open chat list"
-                        className="rounded-lg p-2 text-secondary transition-colors hover:bg-hover hover:text-primary focus-visible:ring-2 focus-visible:ring-cyan-400/60 focus-visible:outline-none md:hidden"
+                        className="cursor-pointer rounded-lg p-2 text-[#A1A1AA] transition-colors hover:bg-white/[0.045] hover:text-[#F4F3EF] focus-visible:ring-2 focus-visible:ring-[#38BDF8]/50 focus-visible:outline-none md:hidden"
                     >
                         <Menu className="h-5 w-5" />
                     </button>
@@ -72,7 +64,7 @@ const ChatHeader = ({ title, chatId, pinned = false, onRename, onTogglePin, onOp
                                 }}
                                 maxLength={80}
                                 aria-label="Chat title"
-                                className="w-full rounded-lg border border-cyan-400/40 bg-black/40 px-2.5 py-1.5 text-sm text-primary outline-none placeholder:text-muted/60 focus:ring-2 focus:ring-cyan-400/50 focus:border-cyan-400 transition-all"
+                                className="w-full rounded-lg border border-white/[0.09] bg-[#08090C] px-2.5 py-1.5 text-sm text-[#F4F3EF] outline-none transition-all placeholder:text-[#52555C] focus:border-[#38BDF8]/50 focus:ring-2 focus:ring-[#38BDF8]/25"
                                 placeholder="Chat title"
                             />
                         </form>
@@ -81,83 +73,28 @@ const ChatHeader = ({ title, chatId, pinned = false, onRename, onTogglePin, onOp
                             type="button"
                             onDoubleClick={startEditing}
                             title={chatId ? "Double-click to rename" : undefined}
-                            className="min-w-0 truncate rounded-lg px-1.5 py-1 text-sm font-medium text-secondary transition-colors hover:text-primary focus-visible:ring-2 focus-visible:ring-cyan-400/60 focus-visible:outline-none"
+                            className={cn(
+                                "min-w-0 truncate rounded-lg px-1.5 py-1 text-sm font-medium text-zinc-200 transition-colors hover:text-white focus-visible:ring-2 focus-visible:ring-[#38BDF8]/50 focus-visible:outline-none",
+                                chatId && "cursor-pointer"
+                            )}
                         >
                             {title || "New conversation"}
                         </button>
                     )}
-
-                    <div
-                        className="relative"
-                        onMouseEnter={() => setShowPin(true)}
-                        onMouseLeave={() => setShowPin(false)}
-                    >
-                        {pinned && (
-                            <Pin
-                                className="h-3.5 w-3.5 shrink-0 text-ivory fill-ivory"
-                                aria-label="Pinned"
-                            />
-                        )}
-                        {!pinned && showPin && (
-                            <button
-                                type="button"
-                                onClick={onTogglePin}
-                                disabled={!chatId}
-                                aria-label="Pin chat"
-                                className="rounded-lg p-1.5 text-muted/60 transition-colors hover:bg-hover hover:text-primary focus-visible:ring-2 focus-visible:ring-cyan-400/60 focus-visible:outline-none disabled:cursor-not-allowed disabled:opacity-40"
-                            >
-                                <Pin className="h-3.5 w-3.5 text-muted" />
-                            </button>
-                        )}
-                    </div>
                 </div>
 
-                <div
-                    className="flex shrink-0 items-center gap-1"
-                    onMouseEnter={() => setShowActions(true)}
-                    onMouseLeave={() => setShowActions(false)}
-                >
-                    {showActions && (
-                        <>
-                            <button
-                                type="button"
-                                aria-label="Share chat"
-                                className="rounded-lg p-2 text-muted/60 transition-colors hover:bg-hover hover:text-primary focus-visible:ring-2 focus-visible:ring-cyan-400/60 focus-visible:outline-none"
-                            >
-                                <Share2 className="h-4 w-4" />
-                            </button>
-                            <button
-                                type="button"
-                                aria-label="Copy link"
-                                className="rounded-lg p-2 text-muted/60 transition-colors hover:bg-hover hover:text-primary focus-visible:ring-2 focus-visible:ring-cyan-400/60 focus-visible:outline-none"
-                            >
-                                <Copy className="h-4 w-4" />
-                            </button>
-                            <button
-                                type="button"
-                                aria-label="More actions"
-                                className="rounded-lg p-2 text-muted/60 transition-colors hover:bg-hover hover:text-primary focus-visible:ring-2 focus-visible:ring-cyan-400/60 focus-visible:outline-none"
-                            >
-                                <MoreHorizontal className="h-4 w-4" />
-                            </button>
-                        </>
-                    )}
+                {pinned && (
                     <button
                         type="button"
                         onClick={onTogglePin}
-                        disabled={!chatId}
                         aria-pressed={pinned}
-                        aria-label={pinned ? "Unpin chat" : "Pin chat"}
-                        className="rounded-lg p-2 text-muted/60 transition-colors hover:bg-hover hover:text-primary focus-visible:ring-2 focus-visible:ring-cyan-400/60 focus-visible:outline-none disabled:cursor-not-allowed disabled:opacity-40"
+                        aria-label="Unpin chat"
+                        title="Unpin chat"
+                        className="shrink-0 cursor-pointer rounded-lg p-2 text-[#F59E0B] transition-colors hover:bg-white/[0.045] hover:text-[#FBBF24] focus-visible:ring-2 focus-visible:ring-[#38BDF8]/50 focus-visible:outline-none"
                     >
-                        <Pin
-                            className={cn(
-                                "h-4 w-4",
-                                pinned && "fill-ivory text-ivory"
-                            )}
-                        />
+                        <Pin className="h-3.5 w-3.5 fill-current" />
                     </button>
-                </div>
+                )}
             </div>
         </header>
     );

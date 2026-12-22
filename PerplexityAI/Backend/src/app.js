@@ -8,6 +8,7 @@ import path from "path";
 import { fileURLToPath } from "url";
 import authRouter from "./routes/auth.routes.js";
 import chatRouter from "./routes/chat.routes.js";
+import modelsRouter from "./routes/models.routes.js";
 import { apiNotFoundHandler, errorHandler } from "./middleware/error.middleware.js";
 
 const app = express();
@@ -43,11 +44,12 @@ if (process.env.NODE_ENV !== "test") {
 }
 
 app.get("/api/health", (req, res) => {
-    res.status(200).json({ success: true, message: "Oi API is running" });
+    res.status(200).json({ success: true, message: "OI API is running" });
 });
 
 app.use("/api/auth", authRouter);
 app.use("/api/chats", chatRouter);
+app.use("/api/models", modelsRouter);
 
 // In production the API also serves the built frontend.
 if (isProduction) {

@@ -20,6 +20,7 @@ import {
 } from "../chat.slice";
 import { logout as logoutAction } from "../../auth/auth.slice";
 import { useStreamingChat } from "./useStreamingChat";
+import { useModels } from "./useModels";
 
 /**
  * Sends a message through the streaming endpoint with an optimistic user
@@ -30,6 +31,7 @@ export function useSendMessage() {
     const navigate = useNavigate();
     const sendMessageRef = useRef(null);
     const { send, stop: stopStream } = useStreamingChat();
+    const { selectedModelId } = useModels();
     const isStreaming = useSelector((state) => Boolean(state.chat.streamingChatId));
 
     const sendMessage = useCallback(
@@ -72,6 +74,7 @@ export function useSendMessage() {
             send({
                 message: content,
                 chatId: isNewChat ? null : chatId,
+                model: selectedModelId,
                 onUnauthorized: () => {
                     dispatch(logoutAction());
                     navigate("/login", { replace: true });
@@ -116,9 +119,13 @@ export function useSendMessage() {
                         })
                     );
                 },
-                onDone: () => {
+                onDone: (data) => {
                     dispatch(
-                        finalizeStreamingMessage({ chatId: activeChatId, messageId: aiMessageId })
+                        finalizeStreamingMessage({
+                            chatId: activeChatId,
+                            messageId: aiMessageId,
+                            model: data?.modelId,
+                        })
                     );
                     dispatch(touchChat(activeChatId));
                     dispatch(setLoading(false));
@@ -155,13 +162,13 @@ export function useSendMessage() {
                         );
                     }
                     dispatch(setLoading(false));
-                    toast.error(error?.message || "Oi could not finish that answer.");
+                    toast.error(error?.message || "OI could not finish that answer.");
                 },
             });
 
             return { chatId: optimisticChatId, messageId: userMessageId };
         },
-        [dispatch, navigate, send]
+        [dispatch, navigate, send, selectedModelId]
     );
 
     // Keep ref in sync with latest sendMessage for recursive retry calls

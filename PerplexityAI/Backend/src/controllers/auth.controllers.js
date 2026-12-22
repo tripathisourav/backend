@@ -55,20 +55,20 @@ function resetLink(token) {
 function verificationEmailHtml(username, link) {
     return `
         <p>Hi ${username},</p>
-        <p>Welcome to <strong>Oi</strong>. Verify your email address to activate your account:</p>
+        <p>Welcome to <strong>OI</strong>. Verify your email address to activate your account:</p>
         <p><a href="${link}">Verify Email</a></p>
         <p>If you did not create this account, you can ignore this email.</p>
-        <p>Best regards,<br>The Oi Team</p>
+        <p>Best regards,<br>The OI Team</p>
     `;
 }
 
 function resetEmailHtml(username, link) {
     return `
         <p>Hi ${username},</p>
-        <p>We received a request to reset your Oi password. This link expires in 1 hour:</p>
+        <p>We received a request to reset your OI password. This link expires in 1 hour:</p>
         <p><a href="${link}">Reset Password</a></p>
         <p>If you did not request this, you can ignore this email.</p>
-        <p>Best regards,<br>The Oi Team</p>
+        <p>Best regards,<br>The OI Team</p>
     `;
 }
 
@@ -98,7 +98,7 @@ export const register = asyncHandler(async (req, res) => {
     const emailSent = await sendSafely(
         {
             to: email,
-            subject: "Verify your Oi account",
+            subject: "Verify your OI account",
             html: verificationEmailHtml(username, verificationLink(token)),
         },
         "verification"
@@ -207,7 +207,7 @@ export const resend = asyncHandler(async (req, res) => {
     const emailSent = await sendSafely(
         {
             to: user.email,
-            subject: "Verify your Oi account",
+            subject: "Verify your OI account",
             html: verificationEmailHtml(user.username, verificationLink(token)),
         },
         "verification"
@@ -235,7 +235,7 @@ export const forgotPassword = asyncHandler(async (req, res) => {
         await sendSafely(
             {
                 to: user.email,
-                subject: "Reset your Oi password",
+                subject: "Reset your OI password",
                 html: resetEmailHtml(user.username, resetLink(rawToken)),
             },
             "password reset"

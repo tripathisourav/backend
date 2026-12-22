@@ -12,7 +12,7 @@ import { useChatList } from "../hooks/useChatList";
 import ChatListItem from "./ChatListItem";
 
 const ROW_ACTION =
-    "rounded-md p-1.5 text-muted transition-colors hover:bg-hover hover:text-primary focus-visible:ring-2 focus-visible:ring-cyan-400/60 focus-visible:outline-none cursor-pointer";
+    "cursor-pointer rounded-md p-1.5 text-zinc-500 transition-colors hover:bg-white/[0.06] hover:text-zinc-200 focus-visible:ring-2 focus-visible:ring-[#38BDF8]/50 focus-visible:outline-none";
 
 const SEARCH_DEBOUNCE_MS = 300;
 
@@ -115,24 +115,27 @@ const ChatSidebar = ({ isOpen = false, onClose, onSelect, onNewChat, activeChatI
                 ref={scopeRef}
                 aria-label="Chat history"
                 className={cn(
-                    "fixed inset-y-0 left-0 z-50 flex h-full w-70 flex-col border-r border-subtle bg-surface-1 transition-transform duration-300 ease-out",
+                    "fixed inset-y-0 left-0 z-50 flex h-full w-70 flex-col border-r border-white/[0.07] bg-[#0B0D10] transition-transform duration-300 ease-out",
                     "md:translate-x-0",
                     isOpen ? "translate-x-0" : "-translate-x-full"
                 )}
             >
                 {/* Top brand block */}
-                <div className="flex items-center gap-3 border-b border-subtle p-4">
+                <div className="flex items-center gap-3 border-b border-white/[0.06] px-4 py-4">
                     <button
                         type="button"
                         onClick={onNewChat}
                         aria-label="Go to new chat"
                         title="New chat"
-                        className="flex items-center gap-3 rounded-lg text-left transition-colors hover:opacity-80 focus-visible:ring-2 focus-visible:ring-accent/50 focus-visible:outline-none"
+                        className="flex cursor-pointer items-center gap-3 rounded-xl text-left transition-opacity hover:opacity-85 focus-visible:ring-2 focus-visible:ring-[#38BDF8]/50 focus-visible:outline-none"
                     >
-                        <div className="relative flex h-10 w-10 items-center justify-center rounded-xl border border-subtle bg-elevated">
-                            <BulldogLogo className="h-6 w-6" />
+                        <BulldogLogo className="h-9 w-9 text-[#F4F3EF]" />
+                        <div className="leading-none">
+                            <p className="text-[15px] font-semibold tracking-tight text-[#F4F3EF]">OI</p>
+                            <p className="mt-1 font-mono text-[9px] uppercase tracking-[0.24em] text-[#63666E]">
+                                AI Search
+                            </p>
                         </div>
-                        <p className="text-base font-semibold tracking-tight text-primary">Oi</p>
                     </button>
                     <button
                         type="button"
@@ -150,16 +153,16 @@ const ChatSidebar = ({ isOpen = false, onClose, onSelect, onNewChat, activeChatI
                     <button
                         type="button"
                         onClick={onNewChat}
-                        className="flex w-full items-center justify-center gap-2 rounded-xl bg-cta-bg px-4 py-2.5 text-sm font-semibold text-cta-text transition-colors hover:bg-cta-hover focus-visible:ring-2 focus-visible:ring-accent/40 focus-visible:ring-offset-2 focus-visible:ring-offset-surface-1 focus-visible:outline-none cursor-pointer"
+                        className="flex w-full cursor-pointer items-center justify-center gap-2 rounded-xl bg-[#F4F3EF] px-4 py-2.5 text-sm font-semibold text-[#08090B] transition-colors hover:bg-white focus-visible:ring-2 focus-visible:ring-[#38BDF8]/50 focus-visible:ring-offset-2 focus-visible:ring-offset-[#0B0D10] focus-visible:outline-none"
                     >
                         <Plus className="h-4 w-4" aria-hidden="true" />
-                        <span>+ New chat</span>
+                        <span>New chat</span>
                     </button>
 
                     {/* Search input */}
                     <div className="relative">
                         <Search
-                            className="pointer-events-none absolute top-1/2 left-3 h-4 w-4 -translate-y-1/2 text-muted"
+                            className="pointer-events-none absolute top-1/2 left-3 h-4 w-4 -translate-y-1/2 text-[#63666E]"
                             aria-hidden="true"
                         />
                         <input
@@ -167,7 +170,7 @@ const ChatSidebar = ({ isOpen = false, onClose, onSelect, onNewChat, activeChatI
                             onChange={(event) => setQuery(event.target.value)}
                             placeholder="Search chats"
                             aria-label="Search chats"
-                            className="w-full rounded-xl border border-subtle bg-surface-1 py-2 pr-3 pl-9 text-xs text-primary placeholder:text-muted focus:border-accent/40 focus:ring-2 focus:ring-accent/20 focus:outline-none"
+                            className="w-full rounded-xl border border-white/[0.08] bg-[#111419] py-2 pr-3 pl-9 text-xs text-[#F4F3EF] placeholder:text-[#52555C] transition-colors focus:border-[#38BDF8]/40 focus:ring-2 focus:ring-[#38BDF8]/20 focus:outline-none"
                         />
                     </div>
                 </div>
@@ -175,7 +178,7 @@ const ChatSidebar = ({ isOpen = false, onClose, onSelect, onNewChat, activeChatI
                 {/* Chat list grouped by sections */}
                 <div className="custom-scrollbar flex-1 overflow-y-auto px-3 pb-4">
                     {sections.length === 0 && (
-                        <p className="px-2 py-6 text-center text-xs text-muted">
+                        <p className="px-2 py-6 text-center text-xs text-[#63666E]">
                             {query ? "No chats match that search." : "No chats yet. Start one above."}
                         </p>
                     )}
@@ -183,7 +186,7 @@ const ChatSidebar = ({ isOpen = false, onClose, onSelect, onNewChat, activeChatI
                     {sections.map((section, sectionIndex) => (
                         <div key={section.key} className="space-y-0.5">
                             {/* Tiny mono uppercase section header */}
-                            <p className="px-2 py-1.5 text-[10px] font-bold uppercase tracking-widest text-muted font-mono">
+                            <p className="px-2 py-2 font-mono text-[9px] font-medium uppercase tracking-[0.24em] text-[#63666E]">
                                 {section.label}
                             </p>
                             <ul className="space-y-0.5">
@@ -207,23 +210,23 @@ const ChatSidebar = ({ isOpen = false, onClose, onSelect, onNewChat, activeChatI
                 </div>
 
                 {/* Bottom user block */}
-                <div className="border-t border-subtle p-3">
-                    <div className="flex items-center gap-2.5 rounded-xl border border-subtle bg-surface-2 px-3 py-2.5">
+                <div className="border-t border-white/[0.06] p-3">
+                    <div className="flex items-center gap-2.5 rounded-xl px-2 py-2">
                         {/* Monochrome initials avatar (neutral circle) */}
-                        <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-border-strong text-xs font-bold text-secondary">
+                        <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full border border-white/[0.08] bg-white/[0.05] text-[10px] font-semibold uppercase tracking-wider text-[#A1A1AA]">
                             {getInitial(user?.username)}
                         </div>
                         <div className="min-w-0 flex-1">
-                            <p className="truncate text-xs font-medium text-primary">
-                                {user?.username ?? "Oi user"}
+                            <p className="truncate text-xs font-medium text-[#F4F3EF]">
+                                {user?.username ?? "OI user"}
                             </p>
-                            <p className="truncate text-[11px] text-muted">{user?.email ?? ""}</p>
+                            <p className="truncate font-mono text-[10px] text-[#63666E]">{user?.email ?? ""}</p>
                         </div>
                         <button
                             type="button"
                             onClick={handleLogoutClick}
                             aria-label="Log out"
-                            className={cn(ROW_ACTION, "hover:text-red-400")}
+                            className={cn(ROW_ACTION, "hover:text-[#EF4444]")}
                         >
                             <LogOut className="h-4 w-4" />
                         </button>

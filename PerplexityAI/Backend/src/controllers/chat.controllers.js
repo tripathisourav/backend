@@ -8,6 +8,8 @@ import {
     generateResponse,
     isCurrentDateQuestion,
     streamAnswer,
+    getModelById,
+    getDefaultAvailableModelId,
 } from "../services/ai/chat.service.js";
 import { generateChatTitle } from "../services/ai/title.service.js";
 import { generateFollowups } from "../services/ai/followup.service.js";
@@ -55,6 +57,12 @@ export const sendMessage = asyncHandler(async (req, res) => {
     const content = String(req.body?.message ?? "").trim();
     if (!content) throw ApiError.badRequest("Message is required");
 
+    const modelId = req.body?.model || getDefaultAvailableModelId();
+    const modelEntry = getModelById(modelId);
+    if (!modelEntry || !modelEntry.available) {
+        throw ApiError.badRequest(`Model "${modelId}" is not available. Choose one from GET /api/models`);
+    }
+
     const requestedChatId = req.body?.chatId || req.body?.chat;
     const { chat, title } = await resolveChat({ chatId: requestedChatId, userId, message: content });
 
@@ -65,7 +73,7 @@ export const sendMessage = asyncHandler(async (req, res) => {
     });
 
     const history = await messageModel.find({ chat: chat._id }).sort({ createdAt: 1 });
-    const { text: answer, sources } = await generateResponse(toPlainMessages(history));
+    const { text: answer, sources, model } = await generateResponse(toPlainMessages(history), { modelId });
 
     const followups = await generateFollowups(answer);
 
@@ -73,9 +81,12 @@ export const sendMessage = asyncHandler(async (req, res) => {
         chat: chat._id,
         content: answer,
         role: "ai",
-        model: ANSWER_MODEL_NAME,
+        model,
         sources,
     });
+
+    // Remember the model used for this chat
+    await chatModel.updateOne({ _id: chat._id }, { $set: { model: modelId } });
 
     await touchChat(chat._id);
 
@@ -95,6 +106,17 @@ export const sendMessageStream = asyncHandler(async (req, res) => {
     const content = String(req.body?.message ?? "").trim();
     if (!content) throw ApiError.badRequest("Message is required");
     const isDateQuestion = isCurrentDateQuestion(content);
+
+    const modelId = req.body?.model || getDefaultAvailableModelId();
+    const modelEntry = getModelById(modelId);
+    if (!modelEntry || !modelEntry.available) {
+        // Return JSON error BEFORE opening SSE stream
+        res.status(400).json({
+            success: false,
+            message: `Model "${modelId}" is not available. Choose one from GET /api/models`,
+        });
+        return;
+    }
 
     const requestedChatId = req.body?.chatId || req.body?.chat;
     let chat, title, isNewChat = false;
@@ -129,7 +151,7 @@ export const sendMessageStream = asyncHandler(async (req, res) => {
     let responseTimedOut = false;
     const responseTimeout = setTimeout(() => {
         responseTimedOut = true;
-        controller.abort(new Error("Oi took too long to answer. Please try again."));
+        controller.abort(new Error("OI took too long to answer. Please try again."));
     }, 60_000);
     responseTimeout.unref?.();
     const heartbeat = setInterval(() => {
@@ -143,7 +165,7 @@ export const sendMessageStream = asyncHandler(async (req, res) => {
     const emit = createSseWriter(res);
 
     try {
-        emit("meta", { chatId: chat._id, title, isNewChat, userMessageId: userMsg._id });
+        emit("meta", { chatId: chat._id, title, isNewChat, userMessageId: userMsg._id, modelId });
 
         let titlePromise = null;
         if (isNewChat && !isDateQuestion) {
@@ -161,10 +183,11 @@ export const sendMessageStream = asyncHandler(async (req, res) => {
 
         const history = await messageModel.find({ chat: chat._id }).sort({ createdAt: 1 });
 
-        const { text, sources } = await streamAnswer({
+        const { text, sources, model } = await streamAnswer({
             messages: toPlainMessages(history),
             emit,
             signal: controller.signal,
+            modelId,
         });
 
         const answer = text || "I couldn't generate an answer for that. Please try again.";
@@ -173,9 +196,12 @@ export const sendMessageStream = asyncHandler(async (req, res) => {
             chat: chat._id,
             content: answer,
             role: "ai",
-            model: ANSWER_MODEL_NAME,
+            model,
             sources,
         });
+
+        // Remember the model used for this chat
+        await chatModel.updateOne({ _id: chat._id }, { $set: { model: modelId } });
 
         await touchChat(chat._id);
 
@@ -188,12 +214,12 @@ export const sendMessageStream = asyncHandler(async (req, res) => {
 
         if (titlePromise) await titlePromise;
 
-        emit("done", { messageId: aiMsg._id, userMessageId: userMsg._id, chatId: chat._id });
+        emit("done", { messageId: aiMsg._id, userMessageId: userMsg._id, chatId: chat._id, modelId });
     } catch (error) {
         console.error("Streaming failed:", error);
         emit("error", {
             message: responseTimedOut
-                ? "Oi took too long to answer. Please try again."
+                ? "OI took too long to answer. Please try again."
                 : error.message || "Streaming failed",
         });
     } finally {

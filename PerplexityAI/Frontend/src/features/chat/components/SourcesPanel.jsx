@@ -20,12 +20,12 @@ const SourcesPanel = ({ sources = [], className }) => {
                 type="button"
                 onClick={() => setOpen((current) => !current)}
                 aria-expanded={open}
-                className="inline-flex items-center gap-2 rounded-lg border border-subtle bg-elevated/60 px-3 py-1.5 text-xs text-secondary transition-colors hover:border-cyan-400/30 hover:text-primary hover:bg-elevated/70 focus-visible:ring-2 focus-visible:ring-cyan-400/60 focus-visible:outline-none cursor-pointer"
+                className="inline-flex cursor-pointer items-center gap-2 rounded-lg border border-white/[0.08] bg-[#0F1217] px-3 py-1.5 text-xs text-[#A1A1AA] transition-colors hover:border-white/[0.16] hover:bg-white/[0.045] hover:text-[#F4F3EF] focus-visible:ring-2 focus-visible:ring-[#38BDF8]/50 focus-visible:outline-none"
             >
-                <Globe className="h-3.5 w-3.5 text-secondary" aria-hidden="true" />
+                <Globe className="h-3.5 w-3.5 text-[#63666E]" aria-hidden="true" />
                 Sources ({sources.length})
                 <ChevronDown
-                    className={cn("h-3.5 w-3.5 text-secondary transition-transform duration-200", open && "rotate-180")}
+                    className={cn("h-3.5 w-3.5 text-[#63666E] transition-transform duration-200", open && "rotate-180")}
                     aria-hidden="true"
                 />
             </button>
@@ -46,33 +46,33 @@ const SourcesPanel = ({ sources = [], className }) => {
                             href={source.url}
                             target="_blank"
                             rel="noopener noreferrer"
-                            className="source-card group flex flex-col gap-1.5 rounded-lg border border-hairline bg-surface-2 p-3 transition-colors hover:border-cyan-400/30 hover:bg-elevated/70 cursor-pointer"
+                            className="source-card group flex cursor-pointer flex-col gap-1.5 rounded-xl border border-white/[0.08] bg-[#0F1217] p-3 transition-colors hover:border-white/[0.16] hover:bg-[#13161C]"
                         >
                             <div className="flex items-center gap-2">
                                 {source.favicon ? (
                                     <img
                                         src={source.favicon}
                                         alt=""
-                                        className="h-3.5 w-3.5 rounded flex-shrink-0"
+                                        className="h-3.5 w-3.5 shrink-0 rounded opacity-80"
                                         loading="lazy"
                                         onError={hideBrokenImage}
                                     />
                                 ) : (
-                                    <Globe className="h-3.5 w-3.5 text-muted flex-shrink-0" aria-hidden="true" />
+                                    <Globe className="h-3.5 w-3.5 shrink-0 text-[#63666E]" aria-hidden="true" />
                                 )}
-                                <span className="truncate text-[11px] text-muted">
+                                <span className="truncate font-mono text-[10px] uppercase tracking-[0.12em] text-[#63666E]">
                                     {getDomain(source.url) || "source"}
                                 </span>
                                 <ExternalLink
-                                    className="ml-auto h-3 w-3 shrink-0 text-muted opacity-0 transition-opacity group-hover:opacity-100"
+                                    className="ml-auto h-3 w-3 shrink-0 text-[#63666E] opacity-0 transition-opacity group-hover:opacity-100"
                                     aria-hidden="true"
                                 />
                             </div>
-                            <p className="line-clamp-2 text-xs font-medium text-primary">
+                            <p className="line-clamp-2 text-xs font-medium text-[#F4F3EF]">
                                 {source.title || getDomain(source.url)}
                             </p>
                             {source.snippet && (
-                                <p className="line-clamp-2 text-[11px] leading-relaxed text-muted">
+                                <p className="line-clamp-2 text-[11px] leading-relaxed text-[#A1A1AA]">
                                     {truncate(source.snippet, 140)}
                                 </p>
                             )}

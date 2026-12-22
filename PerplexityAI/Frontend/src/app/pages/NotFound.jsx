@@ -8,22 +8,22 @@ const NotFound = () => (
         <AuroraBackground />
         <div className="relative z-10 flex flex-col items-center">
             <div className="relative mb-6">
-                <div className="absolute inset-0 rounded-2xl bg-cyan-400/20 blur-xl" aria-hidden="true" />
-                <div className="relative flex h-16 w-16 items-center justify-center rounded-2xl border border-strong/60 bg-elevated shadow-card">
-                    <BulldogLogo className="h-11 w-11" animated />
+                <div className="absolute inset-0 rounded-2xl bg-[#F4F3EF]/10 blur-xl" aria-hidden="true" />
+                <div className="relative flex h-16 w-16 items-center justify-center rounded-2xl border border-white/[0.10] bg-[#111419] shadow-panel">
+                    <BulldogLogo className="h-11 w-11 text-[#F4F3EF]" animated />
                 </div>
             </div>
 
-            <p className="text-6xl font-bold tracking-tight text-primary">404</p>
-            <p className="mt-3 max-w-sm text-sm leading-relaxed text-secondary">
+            <p className="text-6xl font-semibold tracking-tight text-[#F4F3EF]">404</p>
+            <p className="mt-3 max-w-sm text-sm leading-relaxed text-[#A1A1AA]">
                 This trail went cold. The page you were sniffing around for doesn&apos;t exist.
             </p>
 
             <Link
                 to="/"
-                className="mt-7 inline-flex h-11 items-center justify-center rounded-xl bg-gradient-to-r from-cyan-400 to-blue-600 px-6 text-sm font-semibold text-black shadow-lg shadow-cyan-500/20 transition-opacity hover:opacity-90 focus-visible:ring-2 focus-visible:ring-cyan-400/60 focus-visible:ring-offset-2 focus-visible:ring-offset-void focus-visible:outline-none"
+                className="mt-7 inline-flex h-11 cursor-pointer items-center justify-center rounded-xl bg-[#F4F3EF] px-6 text-sm font-semibold text-[#08090B] transition-colors hover:bg-white focus-visible:ring-2 focus-visible:ring-[#38BDF8]/60 focus-visible:ring-offset-2 focus-visible:ring-offset-[#07080A] focus-visible:outline-none"
             >
-                Back to Oi
+                Back to OI
             </Link>
         </div>
     </section>

@@ -22,21 +22,21 @@ const CodeBlock = ({ language, className, children }) => {
     };
 
     return (
-        <div className="group/code my-4 overflow-hidden rounded-xl border border-border-hairline">
-            <div className="flex items-center justify-between border-b border-border-subtle px-3 py-2 bg-surface-2">
-                <span className="text-[11px] font-mono uppercase tracking-wider text-text-muted">
+        <div className="group/code my-4 overflow-hidden rounded-xl border border-white/[0.08]">
+            <div className="flex items-center justify-between border-b border-white/[0.06] bg-[#0D0F13] px-3 py-2">
+                <span className="font-mono text-[10px] uppercase tracking-[0.16em] text-[#63666E]">
                     {language || "code"}
                 </span>
                 <button
                     type="button"
                     onClick={handleCopy}
-                    className="inline-flex items-center gap-1.5 rounded-md px-2.5 py-1 text-[11px] font-mono text-text-muted transition-colors hover:bg-surface-hover hover:text-primary focus-visible:ring-2 focus-visible:ring-accent-focus focus-visible:outline-none cursor-pointer"
+                    className="inline-flex cursor-pointer items-center gap-1.5 rounded-md px-2.5 py-1 font-mono text-[11px] text-zinc-500 transition-colors hover:bg-white/[0.045] hover:text-zinc-200 focus-visible:ring-2 focus-visible:ring-[#38BDF8]/50 focus-visible:outline-none"
                 >
                     <Copy className="h-3.5 w-3.5" aria-hidden="true" />
                     Copy
                 </button>
             </div>
-            <pre className="overflow-x-auto p-4 text-[13px] leading-relaxed bg-[#0A0B0D]">
+            <pre className="overflow-x-auto bg-[#08090C] p-4 text-[13px] leading-relaxed">
                 <code ref={codeRef} className={className}>
                     {children}
                 </code>
@@ -51,7 +51,7 @@ const MARKDOWN_COMPONENTS = {
         const isInline = !className && !String(children).includes("\n");
         if (isInline) {
             return (
-                <code className="rounded-md border border-border-hairline bg-surface-hover px-1.5 py-0.5 font-mono text-[0.8125rem] text-accent">
+                <code className="rounded-md border border-white/[0.08] bg-white/[0.05] px-1.5 py-0.5 font-mono text-[0.8125rem] text-[#F4F3EF]">
                     {children}
                 </code>
             );
@@ -87,23 +87,23 @@ const MARKDOWN_COMPONENTS = {
         <h3 className="mt-4 mb-2 text-base font-semibold text-primary tracking-tight">{children}</h3>
     ),
     blockquote: ({ children }) => (
-        <blockquote className="my-4 border-l-2 pl-4 text-text-secondary italic" style={{ borderColor: "rgba(94, 234, 212, 0.5)" }}>
+        <blockquote className="my-4 border-l-2 pl-4 text-[#A1A1AA] italic" style={{ borderColor: "rgba(56, 189, 248, 0.45)" }}>
             {children}
         </blockquote>
     ),
-    hr: () => <hr className="my-6 border-border-hairline" />,
+    hr: () => <hr className="my-6 border-white/[0.08]" />,
     table: ({ children }) => (
-        <div className="my-4 overflow-x-auto rounded-xl border border-border-subtle">
+        <div className="my-4 overflow-x-auto rounded-xl border border-white/[0.08]">
             <table className="w-full border-collapse text-sm">{children}</table>
         </div>
     ),
     th: ({ children }) => (
-        <th className="border-b border-border-subtle bg-surface-hover px-4 py-2.5 text-left font-semibold text-primary">
+        <th className="border-b border-white/[0.08] bg-white/[0.04] px-4 py-2.5 text-left font-semibold text-[#F4F3EF]">
             {children}
         </th>
     ),
     td: ({ children }) => (
-        <td className="border-b border-border-subtle px-4 py-2.5 align-top text-text-secondary">{children}</td>
+        <td className="border-b border-white/[0.06] px-4 py-2.5 align-top text-[#A1A1AA]">{children}</td>
     ),
 };
 

@@ -12,7 +12,7 @@ function getClient() {
 export async function sendEmail({ to, subject, html, text }) {
     try {
         const { data, error } = await getClient().emails.send({
-            from: process.env.MAIL_FROM || "Oi <onboarding@resend.dev>",
+            from: process.env.MAIL_FROM || "OI <onboarding@resend.dev>",
             to: [to],
             subject,
             html,

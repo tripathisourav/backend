@@ -1,6 +1,6 @@
 import { MessageSquare, Search, Sparkles, Target, Zap } from "lucide-react";
 
-export const APP_NAME = "Oi";
+export const APP_NAME = "OI";
 export const APP_TAGLINE = "The watchdog of the internet";
 
 export const SUGGESTED_PROMPTS = [

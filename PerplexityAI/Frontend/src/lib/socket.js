@@ -16,11 +16,11 @@ export function initializeSocketConnection() {
     });
 
     socket.on("connect", () => {
-        console.info("[Oi] socket connected", socket.id);
+        console.info("[OI] socket connected", socket.id);
     });
 
     socket.on("connect_error", (error) => {
-        console.warn("[Oi] socket connection error:", error.message);
+        console.warn("[OI] socket connection error:", error.message);
     });
 
     return socket;

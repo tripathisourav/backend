@@ -72,7 +72,7 @@ const Dashboard = () => {
     }, [isStreaming, messages, sendMessage, activeChatId]);
 
     return (
-        <div className="relative h-screen overflow-hidden bg-void text-primary before:absolute before:inset-0 before:bg-gradient-to-br before:from-teal-500/[0.02] before:via-transparent before:to-blue-500/[0.02] before:pointer-events-none">
+        <div className="relative h-screen overflow-hidden bg-[#07080A] text-[#F4F3EF]">
             <ChatSidebar
                 isOpen={sidebarOpen}
                 activeChatId={activeChatId}
