@@ -12,9 +12,8 @@ const PANEL = {
     eyebrow: "Get started",
     title: "Search the web like",
     highlight: "you mean it",
-    subtitle:
-        "Oi reads the live internet, cites its sources and keeps the receipts. No fluff, no paywalls.",
-    tags: ["No credit card", "Cited sources", "Follow-up questions"],
+    subtitle: "Real-time answers with citations. No fluff, no paywalls.",
+    tags: ["Minimal features"],
 };
 
 const Register = () => {

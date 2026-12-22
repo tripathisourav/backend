@@ -16,6 +16,36 @@ const ROW_ACTION =
 
 const SEARCH_DEBOUNCE_MS = 300;
 
+/** Group chats into Pinned, Today, Previous sections with tiny mono headers. */
+function groupChats(chats) {
+    const now = new Date();
+    const todayStart = new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime();
+
+    const pinned = [];
+    const today = [];
+    const previous = [];
+
+    for (const chat of chats) {
+        if (chat.pinned) {
+            pinned.push(chat);
+        } else {
+            const updated = new Date(chat.lastUpdated).getTime();
+            if (updated >= todayStart) {
+                today.push(chat);
+            } else {
+                previous.push(chat);
+            }
+        }
+    }
+
+    const sections = [];
+    if (pinned.length) sections.push({ key: "pinned", label: "Pinned", chats: pinned });
+    if (today.length) sections.push({ key: "today", label: "Today", chats: today });
+    if (previous.length) sections.push({ key: "previous", label: "Previous", chats: previous });
+
+    return sections;
+}
+
 /** Chat history rail: new chat, debounced search, pin/rename/delete, logout. */
 const ChatSidebar = ({ isOpen = false, onClose, onSelect, onNewChat, activeChatId }) => {
     const dispatch = useDispatch();
@@ -34,6 +64,7 @@ const ChatSidebar = ({ isOpen = false, onClose, onSelect, onNewChat, activeChatI
     // Memoize ordered chats to avoid new array on every render
     const orderedChats = useMemo(() => sortChats(Object.values(chats)), [chats]);
     const highlightChatId = activeChatId ?? currentChatId;
+    const sections = useMemo(() => groupChats(orderedChats), [orderedChats]);
 
     // Debounced server-side search (skips the initial render).
     useEffect(() => {
@@ -57,7 +88,7 @@ const ChatSidebar = ({ isOpen = false, onClose, onSelect, onNewChat, activeChatI
                 gsap.fromTo(
                     rows,
                     { y: 8, opacity: 0 },
-                    { y: 0, opacity: 1, duration: DURATION.fast, stagger: 0.03, ease: EASE.out }
+                    { y: 0, opacity: 1, duration: DURATION.fast, stagger: 0.025, ease: EASE.out }
                 );
             });
         },
@@ -69,7 +100,6 @@ const ChatSidebar = ({ isOpen = false, onClose, onSelect, onNewChat, activeChatI
         dispatch(setCurrentChatId(null));
         navigate("/login", { replace: true });
     };
-
 
     return (
         <>
@@ -85,49 +115,48 @@ const ChatSidebar = ({ isOpen = false, onClose, onSelect, onNewChat, activeChatI
                 ref={scopeRef}
                 aria-label="Chat history"
                 className={cn(
-                    "fixed inset-y-0 left-0 z-50 flex h-full w-[280px] flex-col border-r border-subtle bg-surface/95 transition-transform duration-300 ease-out",
+                    "fixed inset-y-0 left-0 z-50 flex h-full w-70 flex-col border-r border-subtle bg-surface-1 transition-transform duration-300 ease-out",
                     "md:translate-x-0",
                     isOpen ? "translate-x-0" : "-translate-x-full"
                 )}
             >
-                <div className="flex items-center justify-between gap-2 border-b border-subtle p-4">
-                    <div className="flex items-center gap-3">
-                        <div className="relative">
-                            <div
-                                className="absolute inset-0 rounded-xl bg-cyan-400/20 blur-md"
-                                aria-hidden="true"
-                            />
-                            <div className="relative flex h-10 w-10 items-center justify-center rounded-xl border border-strong/60 bg-elevated">
-                                <BulldogLogo className="h-7 w-7" />
-                            </div>
+                {/* Top brand block */}
+                <div className="flex items-center gap-3 border-b border-subtle p-4">
+                    <button
+                        type="button"
+                        onClick={onNewChat}
+                        aria-label="Go to new chat"
+                        title="New chat"
+                        className="flex items-center gap-3 rounded-lg text-left transition-colors hover:opacity-80 focus-visible:ring-2 focus-visible:ring-accent/50 focus-visible:outline-none"
+                    >
+                        <div className="relative flex h-10 w-10 items-center justify-center rounded-xl border border-subtle bg-elevated">
+                            <BulldogLogo className="h-6 w-6" />
                         </div>
-                        <div>
-                            <p className="text-lg font-bold tracking-tight text-primary">Oi</p>
-                            <p className="text-[10px] font-semibold uppercase tracking-widest text-muted">
-                                AI Search
-                            </p>
-                        </div>
-                    </div>
+                        <p className="text-base font-semibold tracking-tight text-primary">Oi</p>
+                    </button>
                     <button
                         type="button"
                         onClick={onClose}
                         aria-label="Close chat list"
-                        className={cn(ROW_ACTION, "md:hidden")}
+                        className={cn(ROW_ACTION, "md:hidden ml-auto")}
                     >
                         <X className="h-4 w-4" />
                     </button>
                 </div>
 
+                {/* New Chat + Search */}
                 <div className="space-y-3 p-4 pb-2">
+                    {/* New Chat button - solid ivory, no gradient */}
                     <button
                         type="button"
                         onClick={onNewChat}
-                        className="flex w-full items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-cyan-400 to-blue-600 px-4 py-2.5 text-sm font-semibold text-black shadow-lg shadow-cyan-500/15 transition-all hover:shadow-cyan-500/25 focus-visible:ring-2 focus-visible:ring-cyan-400/60 focus-visible:ring-offset-2 focus-visible:ring-offset-surface focus-visible:outline-none cursor-pointer"
+                        className="flex w-full items-center justify-center gap-2 rounded-xl bg-cta-bg px-4 py-2.5 text-sm font-semibold text-cta-text transition-colors hover:bg-cta-hover focus-visible:ring-2 focus-visible:ring-accent/40 focus-visible:ring-offset-2 focus-visible:ring-offset-surface-1 focus-visible:outline-none cursor-pointer"
                     >
                         <Plus className="h-4 w-4" aria-hidden="true" />
-                        New chat
+                        <span>+ New chat</span>
                     </button>
 
+                    {/* Search input */}
                     <div className="relative">
                         <Search
                             className="pointer-events-none absolute top-1/2 left-3 h-4 w-4 -translate-y-1/2 text-muted"
@@ -138,41 +167,50 @@ const ChatSidebar = ({ isOpen = false, onClose, onSelect, onNewChat, activeChatI
                             onChange={(event) => setQuery(event.target.value)}
                             placeholder="Search chats"
                             aria-label="Search chats"
-                            className="w-full rounded-xl border border-subtle bg-black/40 py-2 pr-3 pl-9 text-xs text-primary placeholder:text-muted focus:border-cyan-400/40 focus:ring-2 focus:ring-cyan-400/20 focus:outline-none"
+                            className="w-full rounded-xl border border-subtle bg-surface-1 py-2 pr-3 pl-9 text-xs text-primary placeholder:text-muted focus:border-accent/40 focus:ring-2 focus:ring-accent/20 focus:outline-none"
                         />
                     </div>
                 </div>
 
+                {/* Chat list grouped by sections */}
                 <div className="custom-scrollbar flex-1 overflow-y-auto px-3 pb-4">
-                    <p className="px-2 py-2 text-[11px] font-bold uppercase tracking-widest text-muted">
-                        Recent
-                    </p>
-
-                    {orderedChats.length === 0 && (
+                    {sections.length === 0 && (
                         <p className="px-2 py-6 text-center text-xs text-muted">
                             {query ? "No chats match that search." : "No chats yet. Start one above."}
                         </p>
                     )}
 
-                    <ul className="space-y-0.5">
-                        {orderedChats.map((chat, index) => (
-                            <ChatListItem
-                                key={chat.id}
-                                ref={(el) => { rowsRef.current[index] = el; }}
-                                chat={chat}
-                                isActive={highlightChatId === chat.id}
-                                onSelect={onSelect}
-                                onRename={renameChat}
-                                onTogglePin={togglePinChat}
-                                onDelete={deleteChat}
-                            />
-                        ))}
-                    </ul>
+                    {sections.map((section, sectionIndex) => (
+                        <div key={section.key} className="space-y-0.5">
+                            {/* Tiny mono uppercase section header */}
+                            <p className="px-2 py-1.5 text-[10px] font-bold uppercase tracking-widest text-muted font-mono">
+                                {section.label}
+                            </p>
+                            <ul className="space-y-0.5">
+                                {section.chats.map((chat, index) => (
+                                    <ChatListItem
+                                        key={chat.id}
+                                        ref={(el) => {
+                                            rowsRef.current[sectionIndex * 100 + index] = el;
+                                        }}
+                                        chat={chat}
+                                        isActive={highlightChatId === chat.id}
+                                        onSelect={onSelect}
+                                        onRename={renameChat}
+                                        onTogglePin={togglePinChat}
+                                        onDelete={deleteChat}
+                                    />
+                                ))}
+                            </ul>
+                        </div>
+                    ))}
                 </div>
 
+                {/* Bottom user block */}
                 <div className="border-t border-subtle p-3">
-                    <div className="flex items-center gap-2.5 rounded-xl border border-subtle bg-white/[0.03] px-3 py-2.5">
-                        <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-gradient-to-br from-blue-600 to-cyan-500 text-xs font-bold text-white">
+                    <div className="flex items-center gap-2.5 rounded-xl border border-subtle bg-surface-2 px-3 py-2.5">
+                        {/* Monochrome initials avatar (neutral circle) */}
+                        <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-border-strong text-xs font-bold text-secondary">
                             {getInitial(user?.username)}
                         </div>
                         <div className="min-w-0 flex-1">
@@ -197,4 +235,3 @@ const ChatSidebar = ({ isOpen = false, onClose, onSelect, onNewChat, activeChatI
 };
 
 export default ChatSidebar;
-

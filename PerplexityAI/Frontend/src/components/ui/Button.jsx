@@ -4,10 +4,12 @@ import { cn } from "../../lib/cn";
 
 const VARIANTS = {
     primary:
-        "bg-gradient-to-r from-cyan-400 to-blue-600 font-semibold text-black shadow-lg shadow-cyan-500/20 hover:from-cyan-300 hover:to-blue-500 hover:shadow-cyan-500/30",
+        "bg-cta-bg text-cta-text font-semibold shadow-lg shadow-black/10 hover:bg-cta-hover hover:shadow-black/20 focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-offset-2 focus-visible:ring-offset-void",
     ghost: "bg-transparent text-secondary hover:bg-hover hover:text-primary",
-    outline: "border border-strong bg-transparent text-primary hover:border-cyan-400/40 hover:bg-hover",
-    danger: "bg-danger text-white shadow-lg shadow-danger/20 hover:bg-danger/90",
+    outline:
+        "border border-border-hairline bg-transparent text-primary hover:border-accent/40 hover:bg-hover",
+    danger:
+        "bg-semantic-error-text text-white font-semibold shadow-lg shadow-semantic-error-text/20 hover:bg-semantic-error-text/90 focus-visible:ring-2 focus-visible:ring-semantic-error-text/60 focus-visible:ring-offset-2 focus-visible:ring-offset-void",
 };
 
 const SIZES = {
@@ -16,7 +18,7 @@ const SIZES = {
     lg: "h-12 gap-2 rounded-xl px-6 text-base",
 };
 
-/** Primary action button with gradient/outline/ghost/danger variants. */
+/** Primary action button with solid/ghost/outline/danger variants. */
 export const Button = forwardRef(function Button(
     {
         children,
@@ -38,7 +40,6 @@ export const Button = forwardRef(function Button(
             aria-busy={loading || undefined}
             className={cn(
                 "inline-flex select-none items-center justify-center whitespace-nowrap outline-none transition-all duration-200",
-                "focus-visible:ring-2 focus-visible:ring-cyan-400/60 focus-visible:ring-offset-2 focus-visible:ring-offset-void",
                 "disabled:cursor-not-allowed disabled:opacity-60",
                 VARIANTS[variant] ?? VARIANTS.primary,
                 SIZES[size] ?? SIZES.md,
@@ -46,7 +47,12 @@ export const Button = forwardRef(function Button(
             )}
             {...props}
         >
-            {loading && <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />}
+            {loading && (
+                <Loader2
+                    className="h-4 w-4 animate-spin text-accent"
+                    aria-hidden="true"
+                />
+            )}
             {children}
         </button>
     );

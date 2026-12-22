@@ -6,21 +6,21 @@ html {
 }
 
 body {
-  background-color: var(--bg-void);
-  color: var(--text-primary);
+  background-color: var(--color-void);
+  color: var(--color-text-primary);
   font-family: var(--font-sans);
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
 }
 
 ::selection {
-  background: rgba(0, 229, 255, 0.2);
-  color: #ffffff;
+  background: var(--color-accent-subtle);
+  color: var(--color-text-primary);
 }
 
 /* ── Surfaces ── */
 .glass {
-  background-color: color-mix(in srgb, var(--bg-elevated) 70%, transparent);
+  background-color: color-mix(in srgb, var(--color-surface-1) 70%, transparent);
   backdrop-filter: blur(20px);
 }
 
@@ -64,25 +64,6 @@ button:disabled,
   background: #3f3f46;
 }
 
-/* ── Particle drift (CSS-only, used by FloatingParticles) ── */
-@keyframes particle-drift {
-  0% {
-    transform: translate3d(0, 0, 0);
-  }
-  50% {
-    transform: translate3d(6px, -18px, 0);
-  }
-  100% {
-    transform: translate3d(0, 0, 0);
-  }
-}
-
-.particle-dot {
-  animation-name: particle-drift;
-  animation-timing-function: ease-in-out;
-  animation-iteration-count: infinite;
-}
-
 /* ── Streaming caret ── */
 .streaming-caret {
   display: inline-block;
@@ -90,14 +71,14 @@ button:disabled,
   height: 1em;
   margin-left: 2px;
   vertical-align: text-bottom;
-  background-color: var(--accent-cyan);
+  background-color: var(--color-accent);
 }
 
 /* ── Markdown / syntax highlighting (rehype-highlight) ── */
 .markdown-body {
   font-size: 0.9375rem;
   line-height: 1.7;
-  color: var(--text-secondary);
+  color: var(--color-text-primary);
 }
 .markdown-body > * + * {
   margin-top: 0.75rem;
@@ -105,7 +86,7 @@ button:disabled,
 .markdown-body h1,
 .markdown-body h2,
 .markdown-body h3 {
-  color: var(--text-primary);
+  color: var(--color-text-primary);
   font-weight: 600;
   letter-spacing: -0.01em;
   margin-top: 1.25rem;
@@ -117,14 +98,14 @@ button:disabled,
 .markdown-body ol { list-style: decimal; padding-left: 1.25rem; }
 .markdown-body li { margin-top: 0.25rem; }
 .markdown-body a {
-  color: var(--accent-cyan);
+  color: var(--color-accent);
   text-decoration: underline;
   text-underline-offset: 2px;
 }
 .markdown-body blockquote {
-  border-left: 2px solid rgba(0, 229, 255, 0.5);
-  padding-left: 0.75rem;
-  color: var(--text-secondary);
+  border-left: 2px solid var(--color-border-hairline);
+  padding-left: 1rem;
+  color: var(--color-text-secondary);
   font-style: italic;
 }
 .markdown-body table {
@@ -134,18 +115,18 @@ button:disabled,
 }
 .markdown-body th,
 .markdown-body td {
-  border: 1px solid var(--border-subtle);
+  border: 1px solid var(--color-border-hairline);
   padding: 0.5rem 0.75rem;
   text-align: left;
 }
 .markdown-body :not(pre) > code {
   font-family: var(--font-mono);
   font-size: 0.8125rem;
-  background: rgba(255, 255, 255, 0.08);
-  border: 1px solid var(--border-subtle);
+  background: var(--color-surface-hover);
+  border: 1px solid var(--color-border-hairline);
   border-radius: 6px;
   padding: 0.1rem 0.35rem;
-  color: #a5f3fc;
+  color: var(--color-accent);
 }
 .markdown-body pre {
   font-family: var(--font-mono);
@@ -154,9 +135,9 @@ button:disabled,
   overflow-x: auto;
 }
 
-/* highlight.js tokens (dark) */
+/* highlight.js tokens (dark) - updated for new palette */
 .hljs-comment,
-.hljs-quote { color: #71717a; font-style: italic; }
+.hljs-quote { color: var(--color-text-muted); font-style: italic; }
 .hljs-keyword,
 .hljs-selector-tag,
 .hljs-literal,
@@ -169,15 +150,15 @@ button:disabled,
 .hljs-regexp { color: #34d399; }
 .hljs-title,
 .hljs-section,
-.hljs-name { color: #60a5fa; }
+.hljs-name { color: var(--color-accent); }
 .hljs-attribute,
 .hljs-variable,
 .hljs-template-variable { color: #a5f3fc; }
 .hljs-built_in,
 .hljs-class .hljs-title { color: #f472b6; }
-.hljs-meta { color: #94a3b8; }
-.hljs-deletion { color: #f87171; }
-.hljs-addition { color: #34d399; }
+.hljs-meta { color: var(--color-text-secondary); }
+.hljs-deletion { color: var(--color-semantic-error-text); }
+.hljs-addition { color: var(--color-semantic-success-text); }
 
 /* Respect reduced motion for any leftover CSS transition */
 @media (prefers-reduced-motion: reduce) {

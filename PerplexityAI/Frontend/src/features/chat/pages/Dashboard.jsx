@@ -1,7 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { useDispatch, useSelector } from "react-redux";
 import { useNavigate, useParams } from "react-router";
-import AuroraBackground from "../../../components/brand/AuroraBackground";
 import ChatHeader from "../components/ChatHeader";
 import ChatSidebar from "../components/ChatSidebar";
 import Composer from "../components/Composer";
@@ -29,6 +28,8 @@ const Dashboard = () => {
     const activeChatId = routeChatId ?? currentChatId;
     const activeChat = activeChatId ? chats[activeChatId] ?? null : null;
     const messages = useMemo(() => activeChat?.messages ?? [], [activeChat]);
+
+    const hasMessages = messages.length > 0;
 
     useEffect(() => {
         getChats();
@@ -71,9 +72,7 @@ const Dashboard = () => {
     }, [isStreaming, messages, sendMessage, activeChatId]);
 
     return (
-        <div className="relative h-screen overflow-hidden bg-void text-primary">
-            <AuroraBackground />
-
+        <div className="relative h-screen overflow-hidden bg-void text-primary before:absolute before:inset-0 before:bg-gradient-to-br before:from-teal-500/[0.02] before:via-transparent before:to-blue-500/[0.02] before:pointer-events-none">
             <ChatSidebar
                 isOpen={sidebarOpen}
                 activeChatId={activeChatId}
@@ -92,8 +91,8 @@ const Dashboard = () => {
                     onOpenSidebar={() => setSidebarOpen(true)}
                 />
 
-                <div className="custom-scrollbar flex-1 overflow-y-auto">
-                    {messages.length > 0 ? (
+                <div className="custom-scrollbar flex-1 overflow-y-auto transition-opacity duration-300 ease-out">
+                    {hasMessages ? (
                         <div className="mx-auto w-full max-w-3xl px-4 py-8">
                             <MessageList
                                 key={activeChatId ?? "new-chat"}
@@ -109,11 +108,13 @@ const Dashboard = () => {
                     )}
                 </div>
 
-                <Composer
-                    onSend={handleSend}
-                    isStreaming={isStreaming}
-                    onStop={stop}
-                />
+                {hasMessages && (
+                    <Composer
+                        onSend={handleSend}
+                        isStreaming={isStreaming}
+                        onStop={stop}
+                    />
+                )}
             </main>
         </div>
     );

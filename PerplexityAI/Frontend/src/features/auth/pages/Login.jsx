@@ -8,11 +8,10 @@ import { useAuthAnimations } from "../hooks/useAuthAnimations";
 
 const PANEL = {
     eyebrow: "Welcome back",
-    title: "Pick up exactly",
-    highlight: "where you left off",
-    subtitle:
-        "Every thread, citation and pinned answer stays put. Sign in and keep digging.",
-    tags: ["Live web search", "Cited answers", "Pinned threads"],
+    title: "Continue your",
+    highlight: "research",
+    subtitle: "Every thread, citation, and pinned answer stays put. Sign in and keep digging.",
+    tags: ["Live search", "Cited answers", "Pinned threads"],
 };
 
 const Login = () => {
@@ -83,7 +82,7 @@ const Login = () => {
                         </div>
 
                         <div className="auth-field">
-                            <Button type="submit" size="lg" loading={loading} className="w-full">
+                            <Button type="submit" size="lg" variant="ivory" loading={loading} className="w-full">
                                 Sign in
                             </Button>
                         </div>

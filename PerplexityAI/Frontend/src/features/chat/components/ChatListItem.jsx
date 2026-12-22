@@ -5,11 +5,13 @@ import { cn } from "../../../lib/cn";
 import { formatDate } from "../../../lib/format";
 
 const ROW_ACTION =
-    "rounded-md p-1.5 text-muted transition-colors hover:bg-hover hover:text-primary focus-visible:ring-2 focus-visible:ring-cyan-400/60 focus-visible:outline-none cursor-pointer";
+    "rounded-md p-1.5 text-muted transition-colors hover:bg-hover hover:text-primary focus-visible:ring-2 focus-visible:ring-primary/60 focus-visible:outline-none cursor-pointer";
 
 /**
  * One row in the chat rail: select, inline rename, pin toggle and an
  * animated (collapse) delete.
+ * Active state: surface-2 background + left 2px ivory accent bar
+ * Hover: subtle background + reveal action icons
  */
 const ChatListItem = ({ chat, isActive = false, onSelect, onRename, onTogglePin, onDelete }) => {
     const [editing, setEditing] = useState(false);
@@ -64,7 +66,7 @@ const ChatListItem = ({ chat, isActive = false, onSelect, onRename, onTogglePin,
                         onBlur={commit}
                         maxLength={80}
                         aria-label="Chat title"
-                        className="w-full rounded-lg border border-cyan-400/40 bg-black/40 px-2 py-1.5 text-xs text-primary outline-none"
+                        className="w-full rounded-lg border border-accent/40 bg-surface-1 px-2 py-1.5 text-xs text-primary outline-none"
                     />
                 </form>
             ) : (
@@ -72,14 +74,17 @@ const ChatListItem = ({ chat, isActive = false, onSelect, onRename, onTogglePin,
                     type="button"
                     onClick={() => onSelect?.(chat.id)}
                     className={cn(
-                        "flex w-full items-center gap-2.5 rounded-xl border py-2.5 pr-3 pl-2.5 text-left transition-colors cursor-pointer",
-                        isActive ? "border-strong bg-white/[0.05]" : "border-transparent hover:bg-hover"
+                        "flex w-full items-center gap-2.5 rounded-xl border py-2.5 pr-3 pl-2.5 text-left transition-colors cursor-pointer relative",
+                        isActive
+                            ? "bg-surface-2 border-subtle"
+                            : "border-transparent hover:bg-hover"
                     )}
+                    style={isActive ? { borderLeft: "2px solid #F4F3EF" } : undefined}
                 >
                     <MessageSquare
                         className={cn(
                             "h-4 w-4 shrink-0",
-                            isActive ? "text-cyan-400" : "text-muted group-hover:text-secondary"
+                            isActive ? "text-primary" : "text-muted group-hover:text-secondary"
                         )}
                         aria-hidden="true"
                     />
@@ -95,12 +100,12 @@ const ChatListItem = ({ chat, isActive = false, onSelect, onRename, onTogglePin,
                             </span>
                             {chat.pinned && (
                                 <Pin
-                                    className="h-3 w-3 shrink-0 fill-cyan-400/30 text-cyan-400"
+                                    className="h-3 w-3 shrink-0 text-primary/60"
                                     aria-label="Pinned"
                                 />
                             )}
                         </span>
-                        <span className="mt-0.5 block text-[11px] text-muted">
+                        <span className="mt-0.5 block text-[11px] text-muted font-mono">
                             {formatDate(chat.lastUpdated)}
                         </span>
                     </span>

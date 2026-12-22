@@ -1,6 +1,6 @@
 import { Check } from "lucide-react";
 import { cn } from "../../lib/cn";
-import BulldogLogo from "./BulldogLogo";
+import OiMark from "./BulldogLogo";
 
 /**
  * Left-hand auth panel: grid backdrop, subtle static gradients, brand block and tag list.
@@ -10,7 +10,7 @@ import BulldogLogo from "./BulldogLogo";
 const ScanPanel = ({ eyebrow, title, highlight, subtitle, tags = [], className }) => (
     <aside
         className={cn(
-            "relative hidden overflow-hidden border-r border-subtle bg-surface/40 p-10 lg:flex lg:flex-col lg:justify-between",
+            "relative hidden overflow-hidden bg-surface/40 p-10 lg:flex lg:flex-col lg:justify-between",
             className
         )}
     >
@@ -20,45 +20,48 @@ const ScanPanel = ({ eyebrow, title, highlight, subtitle, tags = [], className }
             className="pointer-events-none absolute inset-0 opacity-[0.2]"
             style={{
                 backgroundImage:
-                    "linear-gradient(to right, rgba(255,255,255,0.04) 1px, transparent 1px), linear-gradient(to bottom, rgba(255,255,255,0.04) 1px, transparent 1px)",
+                    "linear-gradient(to right, var(--color-border-hairline) 1px, transparent 1px), linear-gradient(to bottom, var(--color-border-hairline) 1px, transparent 1px)",
                 backgroundSize: "48px 48px",
             }}
         />
-        {/* Static radial gradients instead of blurred blobs */}
+        {/* Static radial gradients instead of blurred blobs — new palette, very low opacity */}
         <div
             aria-hidden="true"
-            className="pointer-events-none absolute -left-24 top-1/4 h-[360px] w-[360px] rounded-full bg-gradient-to-br from-cyan-500/8 via-transparent to-transparent"
+            className="pointer-events-none absolute -left-24 top-1/4 h-[360px] w-[360px] rounded-full"
+            style={{
+                background: "radial-gradient(ellipse at center, rgba(94, 234, 212, 0.04) 0%, transparent 70%)",
+            }}
         />
         <div
             aria-hidden="true"
-            className="pointer-events-none absolute -right-24 bottom-0 h-[320px] w-[320px] rounded-full bg-gradient-to-bl from-blue-600/8 via-transparent to-transparent"
+            className="pointer-events-none absolute -right-24 bottom-0 h-[320px] w-[320px] rounded-full"
+            style={{
+                background: "radial-gradient(ellipse at center, rgba(94, 234, 212, 0.03) 0%, transparent 70%)",
+            }}
         />
 
         <div className="relative flex items-center gap-3">
             <div className="relative">
                 <div className="relative flex h-11 w-11 items-center justify-center rounded-xl border border-strong/60 bg-elevated">
-                    <BulldogLogo className="h-8 w-8" />
+                    <OiMark className="h-8 w-8" />
                 </div>
             </div>
             <div>
                 <p className="text-lg font-bold tracking-tight text-primary">Oi</p>
-                <p className="text-[11px] font-medium uppercase tracking-widest text-muted">AI Search</p>
             </div>
         </div>
 
         <div className="relative max-w-md">
             {eyebrow && (
                 <p className="mb-4 inline-flex items-center gap-2 rounded-full border border-subtle bg-white/[0.03] px-3 py-1 text-[11px] font-semibold uppercase tracking-[0.16em] text-secondary">
-                    <span className="h-1.5 w-1.5 rounded-full bg-cyan-400" aria-hidden="true" />
+                    <span className="h-1.5 w-1.5 rounded-full bg-accent" aria-hidden="true" />
                     {eyebrow}
                 </p>
             )}
             <h1 className="text-4xl font-bold leading-[1.15] tracking-tight text-primary">
                 {title}{" "}
                 {highlight && (
-                    <span className="bg-gradient-to-r from-cyan-300 via-cyan-400 to-blue-500 bg-clip-text text-transparent">
-                        {highlight}
-                    </span>
+                    <span className="text-primary">{highlight}</span>
                 )}
             </h1>
             {subtitle && <p className="mt-4 text-sm leading-relaxed text-secondary">{subtitle}</p>}
@@ -71,7 +74,7 @@ const ScanPanel = ({ eyebrow, title, highlight, subtitle, tags = [], className }
                         key={tag}
                         className="inline-flex items-center gap-1.5 rounded-lg border border-subtle bg-elevated/60 px-3 py-1.5 text-xs text-secondary"
                     >
-                        <Check className="h-3 w-3 text-cyan-400" aria-hidden="true" />
+                        <Check className="h-3 w-3 text-muted" aria-hidden="true" />
                         {tag}
                     </li>
                 ))}

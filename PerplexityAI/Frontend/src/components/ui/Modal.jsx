@@ -48,7 +48,7 @@ export const Modal = ({ open, onClose, title, children, className }) => {
                 aria-modal="true"
                 aria-label={title}
                 className={cn(
-                    "modal-panel relative w-full max-w-lg rounded-xl border border-subtle bg-elevated/95 p-6 shadow-card",
+                    "modal-panel relative w-full max-w-lg rounded-xl border border-subtle bg-surface-2 p-6 shadow-card",
                     className
                 )}
             >
@@ -58,7 +58,7 @@ export const Modal = ({ open, onClose, title, children, className }) => {
                         type="button"
                         onClick={onClose}
                         aria-label="Close dialog"
-                        className="rounded-lg p-1.5 text-muted transition-colors hover:bg-hover hover:text-primary focus-visible:ring-2 focus-visible:ring-cyan-400/60 focus-visible:outline-none"
+                        className="rounded-lg p-1.5 text-muted transition-colors hover:bg-hover focus-visible:ring-2 focus-visible:ring-cyan-400/60 focus-visible:outline-none"
                     >
                         <X className="h-4 w-4" />
                     </button>

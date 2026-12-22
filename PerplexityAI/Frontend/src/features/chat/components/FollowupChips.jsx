@@ -26,7 +26,7 @@ const FollowupChips = ({ followups = [], onSelect, disabled = false }) => {
     if (!followups.length) return null;
 
     return (
-        <div ref={scopeRef} className="mt-3 flex flex-wrap gap-2">
+        <div ref={scopeRef} className="mt-3 flex flex-col gap-1.5">
             {followups.slice(0, 3).map((followup, index) => {
                 const text = typeof followup === "string" ? followup : followup?.text;
                 if (!text) return null;
@@ -37,11 +37,11 @@ const FollowupChips = ({ followups = [], onSelect, disabled = false }) => {
                         type="button"
                         onClick={() => onSelect?.(text)}
                         disabled={disabled}
-                        className="group inline-flex items-center gap-1.5 rounded-full border border-subtle bg-elevated/60 px-3 py-1.5 text-xs text-secondary transition-colors hover:border-cyan-400/30 hover:text-primary focus-visible:ring-2 focus-visible:ring-cyan-400/60 focus-visible:outline-none disabled:cursor-not-allowed disabled:opacity-50 cursor-pointer"
+                        className="group inline-flex items-center justify-between gap-2 rounded-md border border-border-hairline bg-surface-1 px-3 py-2 text-sm text-text-secondary transition-colors hover:bg-surface-2 hover:border-border-strong hover:text-text-primary focus-visible:ring-2 focus-visible:ring-accent-focus focus-visible:outline-none disabled:cursor-not-allowed disabled:opacity-50 cursor-pointer"
                     >
-                        {text}
+                        <span className="text-left flex-1">{text}</span>
                         <ArrowUpRight
-                            className="h-3 w-3 text-muted transition-colors group-hover:text-cyan-400"
+                            className="flex-shrink-0 h-4 w-4 text-text-muted transition-colors group-hover:text-text-primary"
                             aria-hidden="true"
                         />
                     </button>

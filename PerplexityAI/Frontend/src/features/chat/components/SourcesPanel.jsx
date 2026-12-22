@@ -20,12 +20,12 @@ const SourcesPanel = ({ sources = [], className }) => {
                 type="button"
                 onClick={() => setOpen((current) => !current)}
                 aria-expanded={open}
-                className="inline-flex items-center gap-2 rounded-lg border border-subtle bg-elevated/60 px-3 py-1.5 text-xs text-secondary transition-colors hover:border-cyan-400/30 hover:text-primary focus-visible:ring-2 focus-visible:ring-cyan-400/60 focus-visible:outline-none cursor-pointer"
+                className="inline-flex items-center gap-2 rounded-lg border border-subtle bg-elevated/60 px-3 py-1.5 text-xs text-secondary transition-colors hover:border-cyan-400/30 hover:text-primary hover:bg-elevated/70 focus-visible:ring-2 focus-visible:ring-cyan-400/60 focus-visible:outline-none cursor-pointer"
             >
-                <Globe className="h-3.5 w-3.5 text-cyan-400" aria-hidden="true" />
+                <Globe className="h-3.5 w-3.5 text-secondary" aria-hidden="true" />
                 Sources ({sources.length})
                 <ChevronDown
-                    className={cn("h-3.5 w-3.5 transition-transform duration-200", open && "rotate-180")}
+                    className={cn("h-3.5 w-3.5 text-secondary transition-transform duration-200", open && "rotate-180")}
                     aria-hidden="true"
                 />
             </button>
@@ -46,19 +46,19 @@ const SourcesPanel = ({ sources = [], className }) => {
                             href={source.url}
                             target="_blank"
                             rel="noopener noreferrer"
-                            className="source-card group flex flex-col gap-1 rounded-xl border border-subtle bg-elevated/40 p-3 transition-colors hover:border-cyan-400/30 hover:bg-elevated/70 cursor-pointer"
+                            className="source-card group flex flex-col gap-1.5 rounded-lg border border-hairline bg-surface-2 p-3 transition-colors hover:border-cyan-400/30 hover:bg-elevated/70 cursor-pointer"
                         >
                             <div className="flex items-center gap-2">
                                 {source.favicon ? (
                                     <img
                                         src={source.favicon}
                                         alt=""
-                                        className="h-4 w-4 rounded"
+                                        className="h-3.5 w-3.5 rounded flex-shrink-0"
                                         loading="lazy"
                                         onError={hideBrokenImage}
                                     />
                                 ) : (
-                                    <Globe className="h-3.5 w-3.5 text-muted" aria-hidden="true" />
+                                    <Globe className="h-3.5 w-3.5 text-muted flex-shrink-0" aria-hidden="true" />
                                 )}
                                 <span className="truncate text-[11px] text-muted">
                                     {getDomain(source.url) || "source"}
