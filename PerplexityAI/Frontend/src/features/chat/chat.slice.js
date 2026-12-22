@@ -1,78 +1,243 @@
-import { createSlice } from '@reduxjs/toolkit';
+import { createSlice } from "@reduxjs/toolkit";
 
+const timestamp = () => new Date().toISOString();
+
+function createChatEntry({
+    id,
+    title = "New Chat",
+    pinned = false,
+    lastUpdated,
+    messages = [],
+    loaded = false,
+}) {
+    return {
+        id,
+        title,
+        pinned,
+        lastUpdated: lastUpdated ?? timestamp(),
+        messages,
+        loaded,
+    };
+}
+
+function findMessage(state, chatId, messageId) {
+    const chat = state.chats[chatId];
+    if (!chat) return null;
+    return chat.messages.find((message) => message.id === messageId) ?? null;
+}
 
 const chatSlice = createSlice({
-    name: 'chat',
+    name: "chat",
     initialState: {
         chats: {},
         currentChatId: null,
         isLoading: false,
         error: null,
+        searchQuery: "",
+        pagination: { page: 1, hasMore: false },
+        streamingChatId: null,
+        streamingMessageId: null,
     },
     reducers: {
-        createNewChat: (state, action) => {
-            const { chatId, title } = action.payload
-            state.chats[ chatId ] = {
-                id: chatId,
-                title,
-                messages: [],
-                lastUpdated: new Date().toISOString(),
-            }
-        },
-        addNewMessage: (state, action) => {
-            const { chatId, content, role } = action.payload
-            if (state.chats[chatId]) {
-                state.chats[chatId].messages = [
-                    ...state.chats[chatId].messages,
-                    { content, role }
-                ]
-            }
-        },
-        addMessages: (state, action) => {
-            const { chatId, messages } = action.payload
-            if (state.chats[chatId]) {
-                state.chats[chatId].messages = [
-                    ...state.chats[chatId].messages,
-                    ...messages
-                ]
-            }
-        },
+        /** Replaces the chat list while keeping already-loaded message threads. */
         setChats: (state, action) => {
-            state.chats = action.payload
+            const list = Array.isArray(action.payload) ? action.payload : [];
+            const next = {};
+
+            for (const raw of list) {
+                const id = String(raw.id ?? raw._id);
+                if (!id) continue;
+                const existing = state.chats[id];
+                next[id] = createChatEntry({
+                    id,
+                    title: raw.title ?? existing?.title ?? "New Chat",
+                    pinned: Boolean(raw.pinned),
+                    lastUpdated: raw.updatedAt ?? raw.lastUpdated ?? existing?.lastUpdated,
+                    messages: existing?.messages ?? [],
+                    loaded: existing?.loaded ?? false,
+                });
+            }
+
+            // Keep optimistic chats the server does not know about yet, plus the
+            // conversation that is currently open (so search never blanks it out).
+            for (const [id, chat] of Object.entries(state.chats)) {
+                const isProtected =
+                    id === state.currentChatId ||
+                    id === state.streamingChatId ||
+                    id.startsWith("temp-");
+                if (!next[id] && isProtected) next[id] = chat;
+            }
+
+            state.chats = next;
+        },
+        /** Appends a page of chats (pagination / "load more"). */
+        mergeChats: (state, action) => {
+            const list = Array.isArray(action.payload) ? action.payload : [];
+            for (const raw of list) {
+                const id = String(raw.id ?? raw._id);
+                if (!id || state.chats[id]) continue;
+                state.chats[id] = createChatEntry({
+                    id,
+                    title: raw.title ?? "New Chat",
+                    pinned: Boolean(raw.pinned),
+                    lastUpdated: raw.updatedAt ?? raw.lastUpdated,
+                });
+            }
+        },
+        setPagination: (state, action) => {
+            state.pagination = { ...state.pagination, ...action.payload };
         },
         setCurrentChatId: (state, action) => {
-            state.currentChatId = action.payload
+            state.currentChatId = action.payload;
         },
         setLoading: (state, action) => {
-            state.isLoading = action.payload
+            state.isLoading = action.payload;
         },
         setError: (state, action) => {
-            state.error = action.payload
+            state.error = action.payload;
         },
-    }
-})
+        setSearchQuery: (state, action) => {
+            state.searchQuery = action.payload;
+        },
+        createNewChat: (state, action) => {
+            const { chatId, title } = action.payload;
+            if (!chatId || state.chats[chatId]) return;
+            state.chats[chatId] = createChatEntry({ id: chatId, title });
+        },
+        /** Swaps an optimistic chat id for the server id after the first stream. */
+        remapChatId: (state, action) => {
+            const { from, to, title } = action.payload;
+            if (!from || !to) return;
 
-export const { setChats, setCurrentChatId, setLoading, setError, createNewChat, addNewMessage, addMessages } = chatSlice.actions
-export default chatSlice.reducer
+            const chat = state.chats[from];
+            if (chat && from !== to) {
+                delete state.chats[from];
+                state.chats[to] = { ...chat, id: to, title: title ?? chat.title };
+            } else if (chat && title) {
+                chat.title = title;
+            }
 
+            if (state.currentChatId === from) state.currentChatId = to;
+            if (state.streamingChatId === from) state.streamingChatId = to;
+        },
+        renameChat: (state, action) => {
+            const { chatId, title } = action.payload;
+            const chat = state.chats[chatId];
+            if (chat) chat.title = title;
+        },
+        togglePinChat: (state, action) => {
+            const { chatId, pinned } = action.payload;
+            const chat = state.chats[chatId];
+            if (chat) chat.pinned = Boolean(pinned);
+        },
+        deleteChat: (state, action) => {
+            const chatId = action.payload;
+            delete state.chats[chatId];
+            if (state.currentChatId === chatId) state.currentChatId = null;
+            if (state.streamingChatId === chatId) {
+                state.streamingChatId = null;
+                state.streamingMessageId = null;
+            }
+        },
+        touchChat: (state, action) => {
+            const chat = state.chats[action.payload];
+            if (chat) chat.lastUpdated = timestamp();
+        },
+        /** Replaces a chat's messages (from the API) and marks it loaded. */
+        setMessages: (state, action) => {
+            const { chatId, messages } = action.payload;
+            const chat = state.chats[chatId];
+            if (!chat) return;
+            chat.messages = messages;
+            chat.loaded = true;
+        },
+        addNewMessage: (state, action) => {
+            const { chatId, id, role, content, createdAt } = action.payload;
+            const chat = state.chats[chatId];
+            if (!chat) return;
+            chat.messages.push({
+                id: id ?? `msg-${chat.messages.length}`,
+                role,
+                content,
+                sources: [],
+                followups: [],
+                createdAt: createdAt ?? timestamp(),
+            });
+        },
+        addStreamingMessage: (state, action) => {
+            const { chatId, id, role = "ai", content = "" } = action.payload;
+            const chat = state.chats[chatId];
+            if (!chat) return;
+            chat.messages.push({
+                id,
+                role,
+                content,
+                sources: [],
+                followups: [],
+                streaming: true,
+                createdAt: timestamp(),
+            });
+            state.streamingChatId = chatId;
+            state.streamingMessageId = id;
+        },
+        appendStreamChunk: (state, action) => {
+            const { chatId, messageId, chunk } = action.payload;
+            const message = findMessage(state, chatId, messageId);
+            if (message) message.content += chunk;
+        },
+        finalizeStreamingMessage: (state, action) => {
+            const { chatId, messageId, sources, followups, model } = action.payload;
+            const message = findMessage(state, chatId, messageId);
+            if (message) {
+                message.streaming = false;
+                if (sources) message.sources = sources;
+                if (followups) message.followups = followups;
+                if (model) message.model = model;
+            }
+            if (state.streamingMessageId === messageId) {
+                state.streamingMessageId = null;
+                state.streamingChatId = null;
+            }
+        },
+        updateMessage: (state, action) => {
+            const { chatId, messageId, patch } = action.payload;
+            const message = findMessage(state, chatId, messageId);
+            if (message) Object.assign(message, patch);
+        },
+        removeMessage: (state, action) => {
+            const { chatId, messageId } = action.payload;
+            const chat = state.chats[chatId];
+            if (!chat) return;
+            chat.messages = chat.messages.filter((message) => message.id !== messageId);
+            if (state.streamingMessageId === messageId) {
+                state.streamingMessageId = null;
+                state.streamingChatId = null;
+            }
+        },
+    },
+});
 
-// chats = {
-//     "docker and AWS": {
-//         messages: [
-//             {
-//                 role: "user",
-//                 content: "What is docker?"
-//             },
-//             {
-//                 role: "ai",
-//                 content: "Docker is a platform that allows developers to automate the deployment of applications inside lightweight, portable containers. It provides an efficient way to package and distribute software, ensuring consistency across different environments."
-//             }
-//         ],
-//         id: "docker and AWS",
-//         lastUpdated: "2024-06-20T12:34:56Z",
-//     }
+export const {
+    setChats,
+    mergeChats,
+    setPagination,
+    setCurrentChatId,
+    setLoading,
+    setError,
+    setSearchQuery,
+    createNewChat,
+    remapChatId,
+    renameChat,
+    togglePinChat,
+    deleteChat,
+    touchChat,
+    setMessages,
+    addNewMessage,
+    addStreamingMessage,
+    appendStreamChunk,
+    finalizeStreamingMessage,
+    updateMessage,
+    removeMessage,
+} = chatSlice.actions;
 
-// }
-
-
-
+export default chatSlice.reducer;

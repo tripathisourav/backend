@@ -1,0 +1,108 @@
+import { useRef, useState } from "react";
+import { Link } from "react-router";
+import { ArrowLeft, MailCheck } from "lucide-react";
+import { toast } from "sonner";
+import AuthHeader from "../components/AuthHeader";
+import AuthLayout from "../components/AuthLayout";
+import { Button, Card, Input } from "../../../components/ui";
+import { useAuth } from "../hooks/useAuth";
+import { useAuthAnimations } from "../hooks/useAuthAnimations";
+
+const PANEL = {
+    eyebrow: "Account recovery",
+    title: "Locked out?",
+    highlight: "Let's fix that",
+    subtitle: "Drop your email and we'll send a reset link that expires in one hour.",
+    tags: ["Expires in 1 hour", "Single use link", "No password on file shared"],
+};
+
+const ForgotPassword = () => {
+    const { handleForgotPassword } = useAuth();
+    const [email, setEmail] = useState("");
+    const [loading, setLoading] = useState(false);
+    const [sent, setSent] = useState(false);
+    const scopeRef = useRef(null);
+    useAuthAnimations(scopeRef);
+
+    const handleSubmit = async (event) => {
+        event.preventDefault();
+        setLoading(true);
+        const result = await handleForgotPassword(email.trim());
+        setLoading(false);
+        if (result?.success) {
+            setSent(true);
+            toast.success("Reset link sent. Check your inbox.");
+        } else {
+            toast.error(result?.message ?? "Could not start the password reset.");
+        }
+    };
+
+    return (
+        <AuthLayout panel={PANEL}>
+            <div ref={scopeRef} className="space-y-6">
+                <AuthHeader
+                    title={sent ? "Check your email" : "Forgot password?"}
+                    subtitle={
+                        sent
+                            ? "The reset link is on its way"
+                            : "We'll email you a link to reset it"
+                    }
+                />
+
+                <Card className="p-6 shadow-card sm:p-8">
+                    {sent ? (
+                        <div className="auth-field space-y-4 text-center">
+                            <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-full bg-cyan-400/10">
+                                <MailCheck className="h-6 w-6 text-cyan-300" aria-hidden="true" />
+                            </div>
+                            <p className="text-sm leading-relaxed text-secondary">
+                                If an account exists for{" "}
+                                <span className="text-cyan-300">{email.trim()}</span>, a reset link has
+                                been sent. Follow it to choose a new password.
+                            </p>
+                            <Link
+                                to="/login"
+                                className="inline-flex h-12 w-full items-center justify-center gap-2 rounded-xl border border-strong text-sm font-medium text-primary transition-colors hover:border-cyan-400/40 hover:bg-hover focus-visible:ring-2 focus-visible:ring-cyan-400/60 focus-visible:outline-none"
+                            >
+                                <ArrowLeft className="h-4 w-4" aria-hidden="true" />
+                                Back to sign in
+                            </Link>
+                        </div>
+                    ) : (
+                        <form onSubmit={handleSubmit} className="space-y-4">
+                            <div className="auth-field">
+                                <Input
+                                    label="Email"
+                                    type="email"
+                                    name="email"
+                                    autoComplete="email"
+                                    placeholder="you@example.com"
+                                    value={email}
+                                    onChange={(event) => setEmail(event.target.value)}
+                                    required
+                                />
+                            </div>
+                            <div className="auth-field">
+                                <Button type="submit" size="lg" loading={loading} className="w-full">
+                                    Send reset link
+                                </Button>
+                            </div>
+                        </form>
+                    )}
+                </Card>
+
+                <p className="auth-field text-center text-sm text-secondary">
+                    Remembered it?{" "}
+                    <Link
+                        to="/login"
+                        className="font-semibold text-cyan-400 transition-colors hover:text-cyan-300"
+                    >
+                        Back to sign in
+                    </Link>
+                </p>
+            </div>
+        </AuthLayout>
+    );
+};
+
+export default ForgotPassword;

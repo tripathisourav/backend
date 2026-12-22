@@ -50,4 +50,9 @@ export const SUGGESTED_PROMPTS = [
 
 export const SIDEBAR_WIDTH = 280;
 
-export default { APP_NAME, APP_TAGLINE, SUGGESTED_PROMPTS, SIDEBAR_WIDTH };
+/** Public client URL used for share links. */
+export const CLIENT_URL =
+    import.meta.env.VITE_CLIENT_URL ||
+    (typeof window !== "undefined" ? window.location.origin : "");
+
+export default { APP_NAME, APP_TAGLINE, SUGGESTED_PROMPTS, SIDEBAR_WIDTH, CLIENT_URL };

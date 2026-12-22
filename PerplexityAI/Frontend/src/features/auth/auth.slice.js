@@ -5,21 +5,31 @@ export const authSlice = createSlice({
     initialState: {
         user: null,
         loading: false,
-        error: null
+        initialized: false,
+        error: null,
     },
     reducers: {
         setUser: (state, action) => {
-            state.user = action.payload
+            state.user = action.payload;
         },
         setLoading: (state, action) => {
-            state.loading = action.payload
+            state.loading = action.payload;
         },
         setError: (state, action) => {
-            state.error = action.payload
-        }
-    }
-})
+            state.error = action.payload;
+        },
+        setInitialized: (state, action) => {
+            state.initialized = action.payload;
+        },
+        /** Clears the session without bouncing the app back to a loading state. */
+        logout: (state) => {
+            state.user = null;
+            state.error = null;
+            state.loading = false;
+            state.initialized = true;
+        },
+    },
+});
 
-
-export const { setUser, setLoading, setError} = authSlice.actions
-export default authSlice.reducer
+export const { setUser, setLoading, setError, setInitialized, logout } = authSlice.actions;
+export default authSlice.reducer;

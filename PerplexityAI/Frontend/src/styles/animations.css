@@ -51,6 +51,25 @@ body {
   background: #3f3f46;
 }
 
+/* ── Particle drift (CSS-only, used by FloatingParticles) ── */
+@keyframes particle-drift {
+  0% {
+    transform: translate3d(0, 0, 0);
+  }
+  50% {
+    transform: translate3d(6px, -18px, 0);
+  }
+  100% {
+    transform: translate3d(0, 0, 0);
+  }
+}
+
+.particle-dot {
+  animation-name: particle-drift;
+  animation-timing-function: ease-in-out;
+  animation-iteration-count: infinite;
+}
+
 /* ── Streaming caret ── */
 .streaming-caret {
   display: inline-block;

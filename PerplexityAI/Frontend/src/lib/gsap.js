@@ -25,3 +25,14 @@ export function motionOK(build) {
     media.add("(prefers-reduced-motion: no-preference)", build);
     return () => media.revert();
 }
+
+/**
+ * Imperative counterpart to `motionOK` for one-off animations fired from event
+ * handlers (where a matchMedia context is overkill).
+ */
+export function reducedMotion() {
+    if (typeof window === "undefined" || typeof window.matchMedia !== "function") {
+        return false;
+    }
+    return window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+}
