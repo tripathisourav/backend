@@ -27,7 +27,9 @@ export function useMessages() {
         async (chatId, { force = false, page = 1, limit = 100 } = {}) => {
             if (!chatId || isTempId(chatId)) return [];
 
-            const cached = store.getState().chat.chats[chatId];
+            const chatState = store.getState().chat;
+            const cached = chatState.chats[chatId];
+            if (chatState.streamingChatId === chatId) return cached?.messages ?? [];
             if (!force && cached?.loaded) return cached.messages;
 
             // Deep links (/chat/:id) can load messages before the list arrives.

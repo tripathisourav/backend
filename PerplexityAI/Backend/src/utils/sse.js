@@ -8,5 +8,6 @@ export function createSseWriter(res) {
     return function emit(event, data = {}) {
         if (res.writableEnded) return;
         res.write(formatSse(event, data));
+        res.flush?.();
     };
 }

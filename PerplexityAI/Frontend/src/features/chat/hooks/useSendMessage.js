@@ -1,5 +1,6 @@
-import { useCallback } from "react";
+import { useCallback, useEffect, useRef } from "react";
 import { useDispatch, useSelector } from "react-redux";
+import { useNavigate } from "react-router";
 import { toast } from "sonner";
 import { createTempId, isTempId } from "../../../lib/id";
 import {
@@ -7,6 +8,7 @@ import {
     addStreamingMessage,
     appendStreamChunk,
     createNewChat,
+    deleteChat as deleteChatAction,
     finalizeStreamingMessage,
     remapChatId,
     removeMessage,
@@ -24,11 +26,13 @@ import { useStreamingChat } from "./useStreamingChat";
  */
 export function useSendMessage() {
     const dispatch = useDispatch();
+    const navigate = useNavigate();
+    const sendMessageRef = useRef(null);
     const { send, stop: stopStream } = useStreamingChat();
     const isStreaming = useSelector((state) => Boolean(state.chat.streamingChatId));
 
     const sendMessage = useCallback(
-        ({ message, chatId = null }) => {
+        ({ message, chatId = null, retryOnMissingChat = true }) => {
             const content = String(message ?? "").trim();
             if (!content) return null;
 
@@ -122,6 +126,14 @@ export function useSendMessage() {
                     dispatch(setLoading(false));
                 },
                 onError: (error) => {
+                    if (error?.message === "Chat not found" && chatId && retryOnMissingChat) {
+                        dispatch(deleteChatAction(chatId));
+                        dispatch(setCurrentChatId(null));
+                        navigate("/", { replace: true });
+                        sendMessageRef.current?.({ message: content, retryOnMissingChat: false });
+                        return;
+                    }
+
                     dispatch(removeMessage({ chatId: activeChatId, messageId: aiMessageId }));
                     dispatch(
                         updateMessage({
@@ -137,8 +149,12 @@ export function useSendMessage() {
 
             return { chatId: optimisticChatId, messageId: userMessageId };
         },
-        [dispatch, send]
+        [dispatch, navigate, send]
     );
+
+    useEffect(() => {
+        sendMessageRef.current = sendMessage;
+    }, [sendMessage]);
 
     const stop = useCallback(() => {
         stopStream();

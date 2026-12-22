@@ -122,7 +122,9 @@ export const sendMessageStream = asyncHandler(async (req, res) => {
         if (!res.writableEnded) res.write(": ping\n\n");
     }, 15000);
 
-    req.on("close", () => controller.abort());
+    res.on("close", () => {
+        if (!res.writableEnded) controller.abort();
+    });
 
     const emit = createSseWriter(res);
 

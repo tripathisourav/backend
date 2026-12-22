@@ -7,7 +7,7 @@ import userModel from "../src/models/user.model.js";
 import { deleteChat, getMessages } from "../src/controllers/chat.controllers.js";
 import { resend } from "../src/controllers/auth.controllers.js";
 import { streamAnswer } from "../src/services/ai/chat.service.js";
-import { formatSse } from "../src/utils/sse.js";
+import { createSseWriter, formatSse } from "../src/utils/sse.js";
 
 function createRes() {
     return {
@@ -204,5 +204,24 @@ test("streamAnswer emits a tool event when the agent calls a tool", async () => 
 
 test("formatSse produces valid event-stream frames", () => {
     assert.equal(formatSse("token", { content: "hi" }), 'event: token\ndata: {"content":"hi"}\n\n');
+});
+
+test("SSE writer flushes each frame when response compression is enabled", () => {
+    let written = "";
+    let flushCount = 0;
+    const emit = createSseWriter({
+        writableEnded: false,
+        write(frame) {
+            written += frame;
+        },
+        flush() {
+            flushCount += 1;
+        },
+    });
+
+    emit("token", { content: "hello" });
+
+    assert.equal(written, 'event: token\ndata: {"content":"hello"}\n\n');
+    assert.equal(flushCount, 1);
 });
 
