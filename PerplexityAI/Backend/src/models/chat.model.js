@@ -12,6 +12,10 @@ const chatSchema = new mongoose.Schema(
             default: 'New Chat',
             trim: true, // Remove leading/trailing whitespace
         },
+        pinned: {
+            type: Boolean,
+            default: false,
+        },
     },
     { timestamps: true }
 );

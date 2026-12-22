@@ -1,15 +1,22 @@
 import { Resend } from "resend";
 
-const resend = new Resend(process.env.RESEND_API_KEY);
+let resendClient = null;
+
+function getClient() {
+    if (!resendClient) {
+        resendClient = new Resend(process.env.RESEND_API_KEY);
+    }
+    return resendClient;
+}
 
 export async function sendEmail({ to, subject, html, text }) {
     try {
-        const { data, error } = await resend.emails.send({
-            from: "Oi <onboarding@resend.dev>",
+        const { data, error } = await getClient().emails.send({
+            from: process.env.MAIL_FROM || "Oi <onboarding@resend.dev>",
             to: [to],
             subject,
             html,
-            text
+            text,
         });
 
         if (error) {
@@ -17,12 +24,9 @@ export async function sendEmail({ to, subject, html, text }) {
             throw new Error(error.message);
         }
 
-        console.log("Email sent successfully:", data);
-
         return data;
-
     } catch (error) {
-        console.error("Error sending email:", error);
+        console.error("Error sending email:", error.message);
         throw error;
     }
 }

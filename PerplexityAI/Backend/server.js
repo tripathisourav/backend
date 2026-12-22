@@ -1,27 +1,22 @@
-import "dotenv/config.js"
-import app from "./src/app.js"
-import connectToDB from "./src/config/database.js"
-import http from "http"
-import { initSocket } from "./src/sockets/server.socket.js"
-
-const PORT = process.env.PORT || 8000
-
-
+import env from "./src/config/env.js";
+import http from "http";
+import app from "./src/app.js";
+import connectToDB from "./src/config/database.js";
+import { initSocket } from "./src/sockets/server.socket.js";
 
 const httpServer = http.createServer(app);
 initSocket(httpServer);
 
+async function start() {
+    await connectToDB();
 
+    httpServer.listen(env.PORT, () => {
+        console.log(`Oi API running on ${env.SERVER_URL} (port ${env.PORT})`);
+    });
+}
 
+start().catch((error) => {
+    console.error("Failed to start server:", error);
+    process.exit(1);
+});
 
-connectToDB()
-        .catch((error) => {
-            console.error("Failed to connect to the database:", error)
-            process.exit(1) // Exit the process with a failure code
-        })
-
-        
-
-httpServer.listen(PORT, () => {
-  console.log(`Server is running on port ${PORT}`)
-})

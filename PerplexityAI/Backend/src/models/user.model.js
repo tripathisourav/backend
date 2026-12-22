@@ -20,10 +20,19 @@ const userSchema = new mongoose.Schema(
             type: String,
             required: true,
             minlength: 6,
+            select: false,
         },
         verified: {
             type: Boolean,
             default: false,
+        },
+        resetPasswordToken: {
+            type: String,
+            select: false,
+        },
+        resetPasswordExpires: {
+            type: Date,
+            select: false,
         },
     },
     { timestamps: true }
@@ -37,23 +46,6 @@ userSchema.pre('save', async function () {
 userSchema.methods.comparePassword = function (candidatePassword) {
     return bcrypt.compare(candidatePassword, this.password);
 };
-
-
-/**
- * we can use the comparePassword method like this:
- * anywhere in our code where we have access to the user document, we can call the comparePassword method to check if the provided 
- * password matches the hashed password stored in the database. For example:
- * const user = await usermodel.findOne({ email: 'test@test.com' });
- * user.comparePassword('plaintextpassword')
- * .then(isMatch => {
- *   if (isMatch) { 
- *    // Passwords match, proceed with login
- *  } else {
- *   // Passwords do not match, return an error
- * }
- */
-
-
 
 const userModel = mongoose.model('User', userSchema);
 

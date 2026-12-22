@@ -1,0 +1,4190 @@
+﻿===== Backend\package.json =====
+{
+  "name": "perplexity",
+  "version": "1.0.0",
+  "description": "",
+  "main": "index.js",
+  "scripts": {
+    "test": "node --test",
+    "dev": "npx nodemon server.js",
+    "start": "node server.js"
+  },
+  "keywords": [],
+  "author": "",
+  "license": "ISC",
+  "type": "module",
+  "dependencies": {
+    "@langchain/core": "^1.1.48",
+    "@langchain/google-genai": "^2.1.31",
+    "@langchain/mistralai": "^1.1.0",
+    "@tavily/core": "^0.7.5",
+    "bcryptjs": "^3.0.3",
+    "compression": "^1.8.2",
+    "cookie-parser": "^1.4.7",
+    "cors": "^2.8.6",
+    "dotenv": "^17.4.2",
+    "express": "^5.2.1",
+    "express-rate-limit": "^8.5.2",
+    "express-validator": "^7.3.2",
+    "helmet": "^9.0.0",
+    "jsonwebtoken": "^9.0.3",
+    "langchain": "^1.4.4",
+    "mongoose": "^9.6.3",
+    "morgan": "^1.11.0",
+    "nodemailer": "^8.0.10",
+    "readline": "^1.3.0",
+    "resend": "^6.26.0",
+    "socket.io": "^4.8.3",
+    "zod": "^4.4.3"
+  }
+}
+
+
+===== Backend\server.js =====
+import env from "./src/config/env.js";
+import http from "http";
+import app from "./src/app.js";
+import connectToDB from "./src/config/database.js";
+import { initSocket } from "./src/sockets/server.socket.js";
+
+const httpServer = http.createServer(app);
+initSocket(httpServer);
+
+async function start() {
+    await connectToDB();
+
+    httpServer.listen(env.PORT, () => {
+        console.log(`Oi API running on ${env.SERVER_URL} (port ${env.PORT})`);
+    });
+}
+
+start().catch((error) => {
+    console.error("Failed to start server:", error);
+    process.exit(1);
+});
+
+
+
+===== Backend\src\app.js =====
+import express from "express";
+import cookieParser from "cookie-parser";
+import cors from "cors";
+import helmet from "helmet";
+import compression from "compression";
+import morgan from "morgan";
+import path from "path";
+import { fileURLToPath } from "url";
+import authRouter from "./routes/auth.routes.js";
+import chatRouter from "./routes/chat.routes.js";
+import { apiNotFoundHandler, errorHandler } from "./middleware/error.middleware.js";
+
+const app = express();
+
+// __dirname equivalent for ES Modules
+const __filename = fileURLToPath(import.meta.url);
+const __dirname = path.dirname(__filename);
+
+const isProduction = process.env.NODE_ENV === "production";
+const clientUrl = process.env.CLIENT_URL || "http://localhost:5173";
+const distDir = path.resolve(__dirname, "../../Frontend/dist");
+
+app.disable("x-powered-by");
+// Required so rate limiting reads the real client IP behind a proxy.
+app.set("trust proxy", 1);
+
+app.use(helmet({ crossOriginResourcePolicy: { policy: "cross-origin" } }));
+app.use(compression());
+app.use(
+    cors({
+        origin: clientUrl,
+        credentials: true,
+        methods: ["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
+        allowedHeaders: ["Content-Type", "Authorization"],
+    })
+);
+app.use(express.json({ limit: "1mb" }));
+app.use(express.urlencoded({ extended: true }));
+app.use(cookieParser());
+
+if (process.env.NODE_ENV !== "test") {
+    app.use(morgan("dev"));
+}
+
+app.get("/api/health", (req, res) => {
+    res.status(200).json({ success: true, message: "Oi API is running" });
+});
+
+app.use("/api/auth", authRouter);
+app.use("/api/chats", chatRouter);
+
+// In production the API also serves the built frontend.
+if (isProduction) {
+    app.use(express.static(distDir, { maxAge: "1h" }));
+
+    app.get("/{*splat}", (req, res, next) => {
+        if (req.path.startsWith("/api")) return next();
+        if (!req.accepts("html")) return next();
+        res.sendFile(path.join(distDir, "index.html"));
+    });
+}
+
+// Unknown API routes always answer with JSON.
+app.use("/api", apiNotFoundHandler);
+
+app.use(errorHandler);
+
+export default app;
+
+
+===== Backend\src\config\database.js =====
+import mongoose from "mongoose"
+
+const connectToDB = async () => {
+    try {
+        await mongoose.connect(process.env.MONGO_URI)
+        console.log("Connected to MongoDB")
+    } catch (error) {
+        console.error("Error connecting to MongoDB:", error)
+        process.exit(1)
+    }
+}
+
+export default connectToDB
+
+
+===== Backend\src\config\env.js =====
+import "dotenv/config";
+import { z } from "zod";
+
+const envSchema = z.object({
+    NODE_ENV: z.enum(["development", "production", "test"]).default("development"),
+    PORT: z.coerce.number().int().positive().default(8000),
+    MONGO_URI: z.string().min(1, "MONGO_URI is required"),
+    JWT_SECRET: z.string().min(16, "JWT_SECRET must be at least 16 chars"),
+    GEMINI_API_KEY: z.string().min(1, "GEMINI_API_KEY is required"),
+    MISTRAL_API_KEY: z.string().min(1, "MISTRAL_API_KEY is required"),
+    TAVILY_API_KEY: z.string().min(1, "TAVILY_API_KEY is required"),
+    RESEND_API_KEY: z.string().min(1, "RESEND_API_KEY is required"),
+    CLIENT_URL: z.string().min(1, "CLIENT_URL is required"),
+    SERVER_URL: z.string().min(1, "SERVER_URL is required"),
+    MAIL_FROM: z.string().optional(),
+});
+
+const parsed = envSchema.safeParse(process.env);
+
+if (!parsed.success) {
+    const issues = parsed.error.issues
+        .map((issue) => `  - ${issue.path.join(".")}: ${issue.message}`)
+        .join("\n");
+    throw new Error(`Invalid environment configuration:\n${issues}`);
+}
+
+export const env = parsed.data;
+
+export default env;
+
+
+===== Backend\src\controllers\auth.controllers.js =====
+import crypto from "crypto";
+import jwt from "jsonwebtoken";
+import userModel from "../models/user.model.js";
+import { sendEmail } from "../services/mail.service.js";
+import { normalizeEmail } from "../validators/auth.validator.js";
+import { asyncHandler } from "../utils/asyncHandler.js";
+import { ApiError } from "../utils/ApiError.js";
+
+const AUTH_TOKEN_TTL = "7d";
+const EMAIL_TOKEN_TTL = "24h";
+const RESET_TOKEN_TTL_MS = 60 * 60 * 1000; // 1 hour
+const AUTH_COOKIE_MAX_AGE = 7 * 24 * 60 * 60 * 1000;
+
+const isProduction = () => process.env.NODE_ENV === "production";
+
+export function cookieOptions(maxAge = AUTH_COOKIE_MAX_AGE) {
+    return {
+        httpOnly: true,
+        sameSite: isProduction() ? "none" : "lax",
+        secure: isProduction(),
+        path: "/",
+        maxAge,
+    };
+}
+
+export function publicUser(user) {
+    return {
+        id: user._id,
+        username: user.username,
+        email: user.email,
+        verified: user.verified,
+    };
+}
+
+function signAuthToken(userId) {
+    return jwt.sign({ userId }, process.env.JWT_SECRET, { expiresIn: AUTH_TOKEN_TTL });
+}
+
+function signEmailToken(email) {
+    return jwt.sign(
+        { email, purpose: "email-verification" },
+        process.env.JWT_SECRET,
+        { expiresIn: EMAIL_TOKEN_TTL }
+    );
+}
+
+function verificationLink(token) {
+    return `${process.env.SERVER_URL}/api/auth/verify-email?token=${token}`;
+}
+
+function resetLink(token) {
+    return `${process.env.CLIENT_URL}/reset-password?token=${token}`;
+}
+
+function verificationEmailHtml(username, link) {
+    return `
+        <p>Hi ${username},</p>
+        <p>Welcome to <strong>Oi</strong>. Verify your email address to activate your account:</p>
+        <p><a href="${link}">Verify Email</a></p>
+        <p>If you did not create this account, you can ignore this email.</p>
+        <p>Best regards,<br>The Oi Team</p>
+    `;
+}
+
+function resetEmailHtml(username, link) {
+    return `
+        <p>Hi ${username},</p>
+        <p>We received a request to reset your Oi password. This link expires in 1 hour:</p>
+        <p><a href="${link}">Reset Password</a></p>
+        <p>If you did not request this, you can ignore this email.</p>
+        <p>Best regards,<br>The Oi Team</p>
+    `;
+}
+
+async function sendSafely(payload, context) {
+    try {
+        await sendEmail(payload);
+        return true;
+    } catch (error) {
+        console.error(`Failed to send ${context} email:`, error.message);
+        return false;
+    }
+}
+
+/** POST /api/auth/register */
+export const register = asyncHandler(async (req, res) => {
+    const { username, password } = req.body;
+    const email = normalizeEmail(req.body.email);
+
+    const existing = await userModel.findOne({ $or: [{ email }, { username }] });
+    if (existing) {
+        throw ApiError.conflict("User with this email or username already exists", "User already exists");
+    }
+
+    const user = await userModel.create({ username, email, password });
+
+    const token = signEmailToken(user.email);
+    const emailSent = await sendSafely(
+        {
+            to: email,
+            subject: "Verify your Oi account",
+            html: verificationEmailHtml(username, verificationLink(token)),
+        },
+        "verification"
+    );
+
+    res.status(201).json({
+        success: true,
+        message: "User registered successfully",
+        emailSent,
+        user: publicUser(user),
+    });
+});
+
+/** POST /api/auth/login */
+export const login = asyncHandler(async (req, res) => {
+    const { password } = req.body;
+    const email = normalizeEmail(req.body.email);
+
+    const user = await userModel.findOne({ email }).select("+password");
+    if (!user) {
+        throw ApiError.badRequest("User with this email does not exist", "User not found");
+    }
+
+    const isPasswordMatch = await user.comparePassword(password);
+    if (!isPasswordMatch) {
+        throw ApiError.badRequest("Incorrect password", "Incorrect password");
+    }
+
+    if (!user.verified) {
+        throw ApiError.badRequest(
+            "Email not verified. Please verify your email before logging in.",
+            "Email not verified"
+        );
+    }
+
+    res.cookie("token", signAuthToken(user._id), cookieOptions());
+
+    res.status(200).json({
+        success: true,
+        message: "Login successful",
+        user: publicUser(user),
+    });
+});
+
+/** POST /api/auth/logout */
+export const logout = asyncHandler(async (req, res) => {
+    res.clearCookie("token", cookieOptions(0));
+    res.status(200).json({ success: true, message: "Logged out successfully" });
+});
+
+/** GET /api/auth/get-me */
+export const getMe = asyncHandler(async (req, res) => {
+    const user = await userModel.findById(req.user.userId).select("-password");
+    if (!user) throw ApiError.notFound("User not found");
+
+    res.status(200).json({
+        success: true,
+        message: "User fetched successfully",
+        user: publicUser(user),
+    });
+});
+
+/** GET /api/auth/verify-email?token= */
+export const verifyEmail = asyncHandler(async (req, res) => {
+    const verificationToken = req.query?.token;
+    if (!verificationToken) throw ApiError.badRequest("Verification token is missing", "Token missing");
+
+    let decoded;
+    try {
+        decoded = jwt.verify(verificationToken, process.env.JWT_SECRET);
+    } catch {
+        throw ApiError.badRequest("Invalid or expired verification token", "Invalid token");
+    }
+
+    if (decoded?.purpose !== "email-verification") {
+        throw ApiError.badRequest("Invalid verification token", "Invalid token");
+    }
+
+    const user = await userModel.findOne({ email: decoded.email });
+    if (!user) throw ApiError.badRequest("Invalid token", "User not found");
+
+    if (user.verified) {
+        return res.redirect(`${process.env.CLIENT_URL}/verify-email-success?status=already`);
+    }
+
+    user.verified = true;
+    await user.save();
+
+    res.cookie("token", signAuthToken(user._id), cookieOptions());
+
+    return res.redirect(`${process.env.CLIENT_URL}/verify-email-success?status=verified`);
+});
+
+/** POST /api/auth/resend-email */
+export const resend = asyncHandler(async (req, res) => {
+    const email = normalizeEmail(req.body?.email);
+
+    const user = await userModel.findOne({ email });
+    if (!user) throw ApiError.badRequest("User not found", "User not found");
+
+    if (user.verified) {
+        throw ApiError.badRequest("User is already verified", "User is verified already");
+    }
+
+    const token = signEmailToken(user.email);
+    const emailSent = await sendSafely(
+        {
+            to: user.email,
+            subject: "Verify your Oi account",
+            html: verificationEmailHtml(user.username, verificationLink(token)),
+        },
+        "verification"
+    );
+
+    res.status(200).json({
+        success: true,
+        message: "Verification email resent successfully",
+        emailSent,
+        user: publicUser(user),
+    });
+});
+
+/** POST /api/auth/forgot-password */
+export const forgotPassword = asyncHandler(async (req, res) => {
+    const email = normalizeEmail(req.body?.email);
+    const user = await userModel.findOne({ email });
+
+    if (user) {
+        const rawToken = crypto.randomBytes(32).toString("hex");
+        user.resetPasswordToken = crypto.createHash("sha256").update(rawToken).digest("hex");
+        user.resetPasswordExpires = new Date(Date.now() + RESET_TOKEN_TTL_MS);
+        await user.save();
+
+        await sendSafely(
+            {
+                to: user.email,
+                subject: "Reset your Oi password",
+                html: resetEmailHtml(user.username, resetLink(rawToken)),
+            },
+            "password reset"
+        );
+    }
+
+    // Always answer the same way to avoid leaking which emails exist.
+    res.status(200).json({
+        success: true,
+        message: "If an account exists for that email, a reset link has been sent.",
+    });
+});
+
+/** POST /api/auth/reset-password */
+export const resetPassword = asyncHandler(async (req, res) => {
+    const { token, password } = req.body;
+
+    const hashedToken = crypto.createHash("sha256").update(String(token)).digest("hex");
+
+    const user = await userModel
+        .findOne({
+            resetPasswordToken: hashedToken,
+            resetPasswordExpires: { $gt: new Date() },
+        })
+        .select("+resetPasswordToken +resetPasswordExpires +password");
+
+    if (!user) throw ApiError.badRequest("Invalid or expired reset token", "Invalid token");
+
+    user.password = password;
+    user.resetPasswordToken = undefined;
+    user.resetPasswordExpires = undefined;
+    await user.save();
+
+    res.cookie("token", signAuthToken(user._id), cookieOptions());
+
+    res.status(200).json({
+        success: true,
+        message: "Password reset successfully",
+        user: publicUser(user),
+    });
+});
+
+
+===== Backend\src\controllers\chat.controllers.js =====
+import chatModel from "../models/chat.model.js";
+import messageModel from "../models/message.model.js";
+import { asyncHandler } from "../utils/asyncHandler.js";
+import { ApiError } from "../utils/ApiError.js";
+import { createSseWriter } from "../utils/sse.js";
+import {
+    ANSWER_MODEL_NAME,
+    generateResponse,
+    streamAnswer,
+} from "../services/ai/chat.service.js";
+import { generateChatTitle } from "../services/ai/title.service.js";
+import { generateFollowups } from "../services/ai/followup.service.js";
+
+function escapeRegex(value) {
+    return value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+}
+
+function readPagination(query, defaultLimit = 20) {
+    const page = Math.max(1, Number.parseInt(query?.page, 10) || 1);
+    const limit = Math.min(100, Math.max(1, Number.parseInt(query?.limit, 10) || defaultLimit));
+    return { page, limit, skip: (page - 1) * limit };
+}
+
+function toPlainMessages(messages) {
+    return messages.map((message) => ({
+        role: message.role,
+        content: message.content,
+    }));
+}
+
+async function touchChat(chatId) {
+    await chatModel.updateOne({ _id: chatId }, { $currentDate: { updatedAt: true } });
+}
+
+/**
+ * Resolves the chat for an incoming message, creating one when needed.
+ * Always scopes lookups to the authenticated user.
+ */
+async function resolveChat({ chatId, userId, message }) {
+    if (chatId) {
+        const chat = await chatModel.findOne({ _id: chatId, user: userId });
+        if (!chat) throw ApiError.notFound("Chat not found");
+        return { chat, title: chat.title, isNewChat: false };
+    }
+
+    const title = await generateChatTitle(message);
+    const chat = await chatModel.create({ user: userId, title });
+    return { chat, title, isNewChat: true };
+}
+
+/** POST /api/chats/message â€” non-streaming fallback. */
+export const sendMessage = asyncHandler(async (req, res) => {
+    const userId = req.user.userId;
+    const content = String(req.body?.message ?? "").trim();
+    if (!content) throw ApiError.badRequest("Message is required");
+
+    const requestedChatId = req.body?.chatId || req.body?.chat;
+    const { chat, title } = await resolveChat({ chatId: requestedChatId, userId, message: content });
+
+    const userMsg = await messageModel.create({
+        chat: chat._id,
+        content,
+        role: "user",
+    });
+
+    const history = await messageModel.find({ chat: chat._id }).sort({ createdAt: 1 });
+    const answer = await generateResponse(toPlainMessages(history));
+
+    const aiMsg = await messageModel.create({
+        chat: chat._id,
+        content: answer,
+        role: "ai",
+        model: ANSWER_MODEL_NAME,
+    });
+
+    await touchChat(chat._id);
+
+    res.status(201).json({
+        success: true,
+        message: "Message sent successfully",
+        title,
+        chat,
+        userMsg,
+        aiMsg,
+    });
+});
+
+/** POST /api/chats/message/stream â€” SSE answer stream. */
+export const sendMessageStream = asyncHandler(async (req, res) => {
+    const userId = req.user.userId;
+    const content = String(req.body?.message ?? "").trim();
+    if (!content) throw ApiError.badRequest("Message is required");
+
+    const requestedChatId = req.body?.chatId || req.body?.chat;
+    let chat, title, isNewChat = false;
+
+    if (requestedChatId) {
+        chat = await chatModel.findOne({ _id: requestedChatId, user: userId });
+        if (!chat) throw ApiError.notFound("Chat not found");
+        title = chat.title;
+    } else {
+        chat = await chatModel.create({ user: userId });
+        title = chat.title;
+        isNewChat = true;
+    }
+
+    const userMsg = await messageModel.create({
+        chat: chat._id,
+        content,
+        role: "user",
+    });
+
+    res.status(200);
+    res.setHeader("Content-Type", "text/event-stream; charset=utf-8");
+    res.setHeader("Cache-Control", "no-cache, no-transform");
+    res.setHeader("Connection", "keep-alive");
+    res.setHeader("X-Accel-Buffering", "no");
+    res.flushHeaders?.();
+
+    const controller = new AbortController();
+    const heartbeat = setInterval(() => {
+        if (!res.writableEnded) res.write(": ping\n\n");
+    }, 15000);
+
+    req.on("close", () => controller.abort());
+
+    const emit = createSseWriter(res);
+
+    try {
+        emit("meta", { chatId: chat._id, title, isNewChat, userMessageId: userMsg._id });
+
+        let titlePromise = null;
+        if (isNewChat) {
+            titlePromise = generateChatTitle(content)
+                .then(async (generatedTitle) => {
+                    await chatModel.updateOne({ _id: chat._id }, { $set: { title: generatedTitle } });
+                    emit("title", { chatId: chat._id, title: generatedTitle });
+                    return generatedTitle;
+                })
+                .catch((error) => {
+                    console.error("Title generation failed:", error.message);
+                    return title;
+                });
+        }
+
+        const history = await messageModel.find({ chat: chat._id }).sort({ createdAt: 1 });
+
+        const { text, sources } = await streamAnswer({
+            messages: toPlainMessages(history),
+            emit,
+            signal: controller.signal,
+        });
+
+        const answer = text || "I couldn't generate an answer for that. Please try again.";
+
+        const aiMsg = await messageModel.create({
+            chat: chat._id,
+            content: answer,
+            role: "ai",
+            model: ANSWER_MODEL_NAME,
+            sources,
+        });
+
+        await touchChat(chat._id);
+
+        emit("sources", { messageId: aiMsg._id, sources });
+
+        if (!controller.signal.aborted) {
+            const followups = await generateFollowups(answer);
+            emit("followups", { messageId: aiMsg._id, followups });
+        }
+
+        if (titlePromise) await titlePromise;
+
+        emit("done", { messageId: aiMsg._id, userMessageId: userMsg._id, chatId: chat._id });
+    } catch (error) {
+        console.error("Streaming failed:", error);
+        emit("error", { message: error.message || "Streaming failed" });
+    } finally {
+        clearInterval(heartbeat);
+        if (!res.writableEnded) res.end();
+    }
+});
+
+/** GET /api/chats?q=&page=&limit= */
+export const getChats = asyncHandler(async (req, res) => {
+    const userId = req.user.userId;
+    const { page, limit, skip } = readPagination(req.query, 50);
+    const q = String(req.query?.q ?? "").trim();
+
+    const filter = { user: userId };
+    if (q) filter.title = { $regex: escapeRegex(q), $options: "i" };
+
+    const [chats, total] = await Promise.all([
+        chatModel
+            .find(filter)
+            .sort({ pinned: -1, updatedAt: -1 })
+            .skip(skip)
+            .limit(limit),
+        chatModel.countDocuments(filter),
+    ]);
+
+    res.status(200).json({
+        success: true,
+        message: "Chats retrieved successfully",
+        chats,
+        pagination: {
+            page,
+            limit,
+            total,
+            hasMore: skip + chats.length < total,
+        },
+    });
+});
+
+/** GET /api/chats/:chatId/messages?page=&limit= */
+export const getMessages = asyncHandler(async (req, res) => {
+    const { chatId } = req.params;
+    const { page, limit, skip } = readPagination(req.query, 100);
+
+    const chat = await chatModel.findOne({ _id: chatId, user: req.user.userId });
+    if (!chat) throw ApiError.notFound("Chat not found");
+
+    const [messages, total] = await Promise.all([
+        messageModel
+            .find({ chat: chatId })
+            .sort({ createdAt: 1 })
+            .skip(skip)
+            .limit(limit),
+        messageModel.countDocuments({ chat: chatId }),
+    ]);
+
+    res.status(200).json({
+        success: true,
+        message: "Messages retrieved successfully",
+        messages,
+        pagination: {
+            page,
+            limit,
+            total,
+            hasMore: skip + messages.length < total,
+        },
+    });
+});
+
+/** DELETE /api/chats/:chatId */
+export const deleteChat = asyncHandler(async (req, res) => {
+    const { chatId } = req.params;
+
+    const chat = await chatModel.findOneAndDelete({
+        _id: chatId,
+        user: req.user.userId,
+    });
+
+    if (!chat) throw ApiError.notFound("Chat not found");
+
+    await messageModel.deleteMany({ chat: chatId });
+
+    res.status(200).json({
+        success: true,
+        message: "Chat deleted successfully",
+        chatId,
+    });
+});
+
+/** PATCH /api/chats/:chatId */
+export const renameChat = asyncHandler(async (req, res) => {
+    const { chatId } = req.params;
+    const title = String(req.body?.title ?? "").trim();
+
+    const chat = await chatModel.findOneAndUpdate(
+        { _id: chatId, user: req.user.userId },
+        { $set: { title } },
+        { new: true, runValidators: true }
+    );
+
+    if (!chat) throw ApiError.notFound("Chat not found");
+
+    res.status(200).json({
+        success: true,
+        message: "Chat renamed successfully",
+        chat,
+    });
+});
+
+/** PATCH /api/chats/:chatId/pin */
+export const togglePinChat = asyncHandler(async (req, res) => {
+    const { chatId } = req.params;
+
+    const chat = await chatModel.findOne({ _id: chatId, user: req.user.userId });
+    if (!chat) throw ApiError.notFound("Chat not found");
+
+    chat.pinned = !chat.pinned;
+    await chat.save();
+
+    res.status(200).json({
+        success: true,
+        message: chat.pinned ? "Chat pinned" : "Chat unpinned",
+        chat,
+    });
+});
+
+
+===== Backend\src\middleware\auth.middleware.js =====
+import jwt from "jsonwebtoken";
+import { ApiError } from "../utils/ApiError.js";
+
+export function authUser(req, res, next) {
+    const token = req.cookies?.token;
+
+    if (!token) {
+        return next(ApiError.unauthorized("Unauthorized. No token provided.", "No token"));
+    }
+
+    try {
+        const decoded = jwt.verify(token, process.env.JWT_SECRET);
+        req.user = decoded;
+        next();
+    } catch (error) {
+        next(ApiError.unauthorized("Unauthorized. Invalid token.", "Invalid token"));
+    }
+}
+
+
+===== Backend\src\middleware\error.middleware.js =====
+import { ApiError } from "../utils/ApiError.js";
+
+/** JSON 404 for unknown /api routes. */
+export function apiNotFoundHandler(req, res) {
+    res.status(404).json({
+        success: false,
+        message: `Route ${req.originalUrl} not found`,
+        err: "Not Found",
+    });
+}
+
+/** Central error handler â€” always answers with { success, message, err }. */
+export function errorHandler(error, req, res, next) {
+    if (res.headersSent) {
+        return next(error);
+    }
+
+    let statusCode = error.statusCode || error.status || 500;
+    let message = error.message || "Internal server error";
+    let err = error.err ?? null;
+
+    if (error.name === "CastError") {
+        statusCode = 400;
+        message = "Invalid identifier";
+        err = "CastError";
+    }
+
+    if (error.code === 11000) {
+        statusCode = 409;
+        message = "A record with those details already exists";
+        err = "DuplicateKey";
+    }
+
+    if (error.name === "ValidationError") {
+        statusCode = 400;
+        err = Object.keys(error.errors ?? {}).join(", ") || "ValidationError";
+    }
+
+    if (statusCode >= 500 && process.env.NODE_ENV !== "production") {
+        console.error(error);
+        err = err || error.stack;
+    }
+
+    res.status(statusCode).json({
+        success: false,
+        message,
+        err,
+    });
+}
+
+export { ApiError };
+
+
+===== Backend\src\middleware\rateLimit.middleware.js =====
+import rateLimit, { ipKeyGenerator } from "express-rate-limit";
+
+const tooManyRequests = (message) => (req, res) => {
+    res.status(429).json({
+        success: false,
+        message,
+        err: "Too many requests",
+    });
+};
+
+const baseOptions = {
+    windowMs: 15 * 60 * 1000,
+    standardHeaders: true,
+    legacyHeaders: false,
+};
+
+export const resendLimiter = rateLimit({
+    ...baseOptions,
+    limit: 5,
+    handler: tooManyRequests("Too many resend requests. Try again after 15 minutes."),
+});
+
+export const forgotPasswordLimiter = rateLimit({
+    ...baseOptions,
+    limit: 5,
+    handler: tooManyRequests("Too many password reset requests. Try again after 15 minutes."),
+});
+
+export const loginLimiter = rateLimit({
+    ...baseOptions,
+    limit: 10,
+    handler: tooManyRequests("Too many login attempts. Try again after 15 minutes."),
+});
+
+export const registerLimiter = rateLimit({
+    ...baseOptions,
+    limit: 5,
+    handler: tooManyRequests("Too many accounts created from this IP. Try again after 15 minutes."),
+});
+
+export const messageLimiter = rateLimit({
+    windowMs: 60 * 1000,
+    limit: 30,
+    standardHeaders: true,
+    legacyHeaders: false,
+    keyGenerator: (req) => req.user?.userId || ipKeyGenerator(req.ip),
+    handler: tooManyRequests("You're sending messages too fast. Slow down a little."),
+});
+
+
+===== Backend\src\models\chat.model.js =====
+import mongoose from 'mongoose';
+
+const chatSchema = new mongoose.Schema(
+    {
+        user: {
+            type: mongoose.Schema.Types.ObjectId,
+            ref: 'User',
+            required: true,
+        },
+        title: {
+            type: String,
+            default: 'New Chat',
+            trim: true, // Remove leading/trailing whitespace
+        },
+        pinned: {
+            type: Boolean,
+            default: false,
+        },
+    },
+    { timestamps: true }
+);
+
+const chatModel = mongoose.model('Chat', chatSchema);
+
+export default chatModel;
+
+===== Backend\src\models\message.model.js =====
+import mongoose from 'mongoose';
+
+const sourceSchema = new mongoose.Schema(
+    {
+        title: { type: String, default: '' },
+        url: { type: String, default: '' },
+        snippet: { type: String, default: '' },
+        favicon: { type: String, default: '' },
+    },
+    { _id: false }
+);
+
+const messageSchema = new mongoose.Schema(
+    {
+        chat: {
+            type: mongoose.Schema.Types.ObjectId,
+            ref: 'Chat',
+            required: true,
+            index: true,
+        },
+        content: {
+            type: String,
+            required: true,
+        },
+        role: {
+            type: String,
+            enum: [ 'user', 'ai' ],
+            required: true,
+        },
+        sources: {
+            type: [sourceSchema],
+            default: [],
+        },
+        model: {
+            type: String,
+        },
+    },
+    { timestamps: true }
+);
+
+const messageModel = mongoose.model('Message', messageSchema);
+
+export default messageModel;
+
+===== Backend\src\models\user.model.js =====
+import mongoose from 'mongoose';
+import bcrypt from 'bcryptjs';
+
+const userSchema = new mongoose.Schema(
+    {
+        username: {
+            type: String,
+            required: true,
+            trim: true,
+            unique: true,
+        },
+        email: {
+            type: String,
+            required: true,
+            unique: true,
+            lowercase: true,
+            trim: true,
+        },
+        password: {
+            type: String,
+            required: true,
+            minlength: 6,
+            select: false,
+        },
+        verified: {
+            type: Boolean,
+            default: false,
+        },
+        resetPasswordToken: {
+            type: String,
+            select: false,
+        },
+        resetPasswordExpires: {
+            type: Date,
+            select: false,
+        },
+    },
+    { timestamps: true }
+);
+
+userSchema.pre('save', async function () {
+    if (!this.isModified('password')) return; // Only hash the password if it has been modified (or is new)
+    this.password = await bcrypt.hash(this.password, 10);
+});
+
+userSchema.methods.comparePassword = function (candidatePassword) {
+    return bcrypt.compare(candidatePassword, this.password);
+};
+
+const userModel = mongoose.model('User', userSchema);
+
+export default userModel;
+
+===== Backend\src\routes\auth.routes.js =====
+import { Router } from "express";
+import {
+    forgotPassword,
+    getMe,
+    login,
+    logout,
+    register,
+    resend,
+    resetPassword,
+    verifyEmail,
+} from "../controllers/auth.controllers.js";
+import {
+    forgotPasswordValidator,
+    loginValidator,
+    registerValidator,
+    resendEmailValidator,
+    resetPasswordValidator,
+} from "../validators/auth.validator.js";
+import { authUser } from "../middleware/auth.middleware.js";
+import {
+    forgotPasswordLimiter,
+    loginLimiter,
+    registerLimiter,
+    resendLimiter,
+} from "../middleware/rateLimit.middleware.js";
+
+const authRouter = Router();
+
+/** Public auth endpoints */
+authRouter.post("/register", registerLimiter, registerValidator, register);
+authRouter.post("/login", loginLimiter, loginValidator, login);
+authRouter.post("/logout", logout);
+authRouter.post("/resend-email", resendLimiter, resendEmailValidator, resend);
+authRouter.post("/forgot-password", forgotPasswordLimiter, forgotPasswordValidator, forgotPassword);
+authRouter.post("/reset-password", forgotPasswordLimiter, resetPasswordValidator, resetPassword);
+authRouter.get("/verify-email", verifyEmail);
+
+/** Private auth endpoints */
+authRouter.get("/get-me", authUser, getMe);
+
+export default authRouter;
+
+
+===== Backend\src\routes\chat.routes.js =====
+import { Router } from "express";
+import {
+    deleteChat,
+    getChats,
+    getMessages,
+    renameChat,
+    sendMessage,
+    sendMessageStream,
+    togglePinChat,
+} from "../controllers/chat.controllers.js";
+import { authUser } from "../middleware/auth.middleware.js";
+import { messageLimiter } from "../middleware/rateLimit.middleware.js";
+import { renameChatValidator, sendMessageValidator } from "../validators/chat.validator.js";
+
+const chatRouter = Router();
+
+chatRouter.post("/message", authUser, messageLimiter, sendMessageValidator, sendMessage);
+chatRouter.post("/message/stream", authUser, messageLimiter, sendMessageValidator, sendMessageStream);
+
+chatRouter.get("/", authUser, getChats);
+chatRouter.get("/:chatId/messages", authUser, getMessages);
+
+chatRouter.delete("/:chatId", authUser, deleteChat);
+chatRouter.patch("/:chatId", authUser, renameChatValidator, renameChat);
+chatRouter.patch("/:chatId/pin", authUser, togglePinChat);
+
+export default chatRouter;
+
+
+===== Backend\src\services\ai\agent.service.js =====
+import { tool, createAgent } from "langchain";
+import { geminiModel } from "./models.js";
+import { searchInternetTool } from "./tools/internet.tool.js";
+
+export const agent = createAgent({
+    model: geminiModel,
+    tools: [searchInternetTool],
+});
+
+export default agent;
+export { tool };
+
+
+===== Backend\src\services\ai\cache.js =====
+const DEFAULT_TTL_MS = 10 * 60 * 1000;
+
+const store = new Map();
+
+export function cacheGet(key) {
+    const entry = store.get(key);
+    if (!entry) return undefined;
+
+    if (Date.now() > entry.expiresAt) {
+        store.delete(key);
+        return undefined;
+    }
+
+    return entry.value;
+}
+
+export function cacheSet(key, value, ttlMs = DEFAULT_TTL_MS) {
+    store.set(key, { value, expiresAt: Date.now() + ttlMs });
+    return value;
+}
+
+export function cacheClear() {
+    store.clear();
+}
+
+
+===== Backend\src\services\ai\chat.service.js =====
+import { agent } from "./agent.service.js";
+import { ANSWER_MODEL_NAME } from "./models.js";
+import { extractText, toLangchainMessages } from "./messages.js";
+import { mergeSources, parseToolPayload, toSources } from "./sources.js";
+
+/** Non-streaming answer generation (fallback path). */
+export async function generateResponse(messages) {
+    const response = await agent.invoke({
+        messages: toLangchainMessages(messages),
+    });
+
+    const last = response?.messages?.[response.messages.length - 1];
+    return extractText(last?.content);
+}
+
+/** Yields `{ chunk, metadata }` from the LangChain agent in message mode. */
+export async function* defaultStream(messages) {
+    const stream = await agent.stream(
+        { messages: toLangchainMessages(messages) },
+        { streamMode: "messages" }
+    );
+
+    for await (const item of stream) {
+        if (Array.isArray(item)) {
+            const [chunk, metadata] = item;
+            yield { chunk, metadata };
+        } else {
+            yield { chunk: item, metadata: null };
+        }
+    }
+}
+
+function readToolCalls(chunk) {
+    const calls = [];
+
+    for (const call of chunk?.tool_calls ?? []) {
+        if (call?.name) calls.push({ id: call.id, name: call.name, args: call.args });
+    }
+
+    for (const raw of chunk?.tool_call_chunks ?? []) {
+        if (raw?.name) calls.push({ id: raw.id, name: raw.name, args: raw.args });
+    }
+
+    return calls;
+}
+
+function readQuery(args) {
+    if (!args) return "";
+    if (typeof args === "object") return String(args.query ?? "");
+    if (typeof args === "string") {
+        try {
+            return String(JSON.parse(args)?.query ?? "");
+        } catch {
+            const match = args.match(/"query"\s*:\s*"([^"]*)/);
+            return match ? match[1] : "";
+        }
+    }
+    return "";
+}
+
+/**
+ * Streams an agent answer and reports progress through `emit`.
+ * Emits: "token" { content }, "tool" { name, query }.
+ * Returns: { text, sources }.
+ *
+ * @param {{ messages: Array<{role: string, content: string}>, emit?: (event: string, data: object) => void, streamer?: Function, signal?: AbortSignal }} options
+ */
+export async function streamAnswer({
+    messages,
+    emit = () => {},
+    streamer = defaultStream,
+    signal,
+}) {
+    let text = "";
+    let sources = [];
+    const seenTools = new Set();
+
+    for await (const item of streamer(messages)) {
+        if (signal?.aborted) break;
+
+        const chunk = item?.chunk ?? item;
+        const type = typeof chunk?.getType === "function" ? chunk.getType() : chunk?.type;
+
+        if (type === "tool") {
+            const payload = parseToolPayload(extractText(chunk?.content));
+            if (payload) sources = mergeSources(sources, toSources(payload));
+            continue;
+        }
+
+        for (const call of readToolCalls(chunk)) {
+            const key = call.id || `${call.name}:${readQuery(call.args)}`;
+            if (seenTools.has(key)) continue;
+            seenTools.add(key);
+            emit("tool", { name: call.name, query: readQuery(call.args) });
+        }
+
+        const piece = extractText(chunk?.content);
+        if (piece) {
+            text += piece;
+            emit("token", { content: piece });
+        }
+    }
+
+    return { text: text.trim(), sources };
+}
+
+export { ANSWER_MODEL_NAME };
+
+
+===== Backend\src\services\ai\followup.service.js =====
+import { HumanMessage, SystemMessage } from "@langchain/core/messages";
+import { mistralModel } from "./models.js";
+import { extractText } from "./messages.js";
+import { cacheGet, cacheSet } from "./cache.js";
+
+const FOLLOWUP_SYSTEM_PROMPT = `You suggest follow-up questions for an AI answer engine.
+Given the assistant's latest answer, reply with a JSON array of exactly 3 short questions (max 12 words each).
+Only the JSON array. No prose, no markdown fences.`;
+
+/** Extracts a JSON string array from a raw model response. */
+export function parseFollowupArray(raw) {
+    if (!raw) return [];
+
+    const start = raw.indexOf("[");
+    const end = raw.lastIndexOf("]");
+    if (start === -1 || end === -1 || end <= start) return [];
+
+    try {
+        const parsed = JSON.parse(raw.slice(start, end + 1));
+        if (!Array.isArray(parsed)) return [];
+        return parsed
+            .filter((item) => typeof item === "string")
+            .map((item) => item.replace(/\s+/g, " ").trim())
+            .filter((item) => item.length > 0 && item.length <= 120)
+            .slice(0, 3);
+    } catch {
+        return [];
+    }
+}
+
+export async function generateFollowups(answer) {
+    const answerText = String(answer ?? "").trim();
+    if (!answerText) return [];
+
+    const cacheKey = `followups:${answerText.slice(-400)}`;
+    const cached = cacheGet(cacheKey);
+    if (cached) return cached;
+
+    try {
+        const response = await mistralModel.invoke([
+            new SystemMessage(FOLLOWUP_SYSTEM_PROMPT),
+            new HumanMessage(answerText.slice(0, 4000)),
+        ]);
+
+        const followups = parseFollowupArray(extractText(response?.content));
+        if (followups.length > 0) cacheSet(cacheKey, followups);
+        return followups;
+    } catch (error) {
+        console.error("Failed to generate follow-ups:", error.message);
+        return [];
+    }
+}
+
+export default generateFollowups;
+
+
+===== Backend\src\services\ai\messages.js =====
+import { AIMessage, HumanMessage, SystemMessage } from "@langchain/core/messages";
+
+export const SYSTEM_PROMPT = `You are Oi, a precise AI answer engine.
+
+Rules:
+- Answer the user's question directly. No filler, no self-introduction.
+- Understand the conversation context before answering.
+- When the question depends on current, changing, or niche facts, call the "searchInternet" tool and base the answer on those results.
+- Never invent facts, links, or sources. If you don't know, say so.
+- Prefer short paragraphs, markdown lists, and code blocks when they help.`;
+
+export function toLangchainMessages(messages = []) {
+    return [
+        new SystemMessage(SYSTEM_PROMPT),
+        ...messages
+            .filter((message) => message?.content)
+            .map((message) =>
+                message.role === "user"
+                    ? new HumanMessage(message.content)
+                    : new AIMessage(message.content)
+            ),
+    ];
+}
+
+/** Extracts plain text from a LangChain message content value. */
+export function extractText(content) {
+    if (typeof content === "string") return content;
+    if (Array.isArray(content)) {
+        return content
+            .map((part) => {
+                if (typeof part === "string") return part;
+                if (typeof part?.text === "string") return part.text;
+                return "";
+            })
+            .join("");
+    }
+    return "";
+}
+
+
+===== Backend\src\services\ai\models.js =====
+import "dotenv/config";
+import { ChatGoogleGenerativeAI } from "@langchain/google-genai";
+import { ChatMistralAI } from "@langchain/mistralai";
+
+export const ANSWER_MODEL_NAME = "gemini-2.5-flash-lite";
+export const TITLE_MODEL_NAME = "mistral-small-latest";
+
+export const geminiModel = new ChatGoogleGenerativeAI({
+    model: ANSWER_MODEL_NAME,
+    apiKey: process.env.GEMINI_API_KEY,
+    temperature: 0.3,
+});
+
+// Mistral small is used for cheap, short tasks (titles, follow-ups).
+export const mistralModel = new ChatMistralAI({
+    model: TITLE_MODEL_NAME,
+    apiKey: process.env.MISTRAL_API_KEY,
+    temperature: 0.4,
+});
+
+
+===== Backend\src\services\ai\sources.js =====
+/** Parses the JSON string produced by the internet tool. */
+export function parseToolPayload(text) {
+    if (typeof text !== "string" || !text.trim()) return null;
+
+    try {
+        const data = JSON.parse(text);
+        if (data && Array.isArray(data.results)) return data;
+        return null;
+    } catch {
+        return null;
+    }
+}
+
+export function getHostname(url = "") {
+    try {
+        return new URL(url).hostname;
+    } catch {
+        return "";
+    }
+}
+
+/** Maps Tavily results to the persisted `sources` schema. */
+export function toSources(payload) {
+    const results = Array.isArray(payload?.results) ? payload.results : [];
+    const seen = new Set();
+
+    return results
+        .filter((result) => {
+            if (!result?.url || seen.has(result.url)) return false;
+            seen.add(result.url);
+            return true;
+        })
+        .map((result) => {
+            const hostname = getHostname(result.url);
+            return {
+                title: result.title || hostname || "Source",
+                url: result.url,
+                snippet: String(result.content ?? "").slice(0, 300),
+                favicon: hostname
+                    ? `https://www.google.com/s2/favicons?domain=${hostname}`
+                    : "",
+            };
+        });
+}
+
+/** Merges two source arrays, keeping the first occurrence of each URL. */
+export function mergeSources(existing = [], incoming = []) {
+    const seen = new Set(existing.map((source) => source.url));
+    const merged = [...existing];
+
+    for (const source of incoming) {
+        if (!source?.url || seen.has(source.url)) continue;
+        seen.add(source.url);
+        merged.push(source);
+    }
+
+    return merged;
+}
+
+
+===== Backend\src\services\ai\title.service.js =====
+import { HumanMessage, SystemMessage } from "@langchain/core/messages";
+import { mistralModel } from "./models.js";
+import { extractText } from "./messages.js";
+
+const TITLE_SYSTEM_PROMPT = `You write short titles for chat conversations.
+Reply with 2-5 words capturing the topic.
+No quotes, no markdown, no trailing punctuation, no explanation.`;
+
+/** Deterministic fallback used when the model call fails. */
+export function fallbackTitle(message = "") {
+    const words = String(message).replace(/\s+/g, " ").trim().split(" ").slice(0, 6);
+    const title = words.join(" ").replace(/[.,!?;:]+$/, "");
+    return title ? title.charAt(0).toUpperCase() + title.slice(1) : "New Chat";
+}
+
+/** Removes quotes, newlines and stray punctuation from a generated title. */
+export function cleanTitle(raw) {
+    if (!raw) return "";
+
+    return String(raw)
+        .replace(/\s+/g, " ")
+        .replace(/^["'`*#\s]+|["'`*\s]+$/g, "")
+        .replace(/[.ã€‚!?]+$/g, "")
+        .trim()
+        .slice(0, 100);
+}
+
+export async function generateChatTitle(message) {
+    try {
+        const response = await mistralModel.invoke([
+            new SystemMessage(TITLE_SYSTEM_PROMPT),
+            new HumanMessage(message),
+        ]);
+
+        const title = cleanTitle(extractText(response?.content));
+        return title || fallbackTitle(message);
+    } catch (error) {
+        console.error("Failed to generate chat title:", error.message);
+        return fallbackTitle(message);
+    }
+}
+
+export default generateChatTitle;
+
+
+===== Backend\src\services\ai\tools\internet.tool.js =====
+import { tool } from "langchain";
+import * as z from "zod";
+import { tavily } from "@tavily/core";
+
+let client = null;
+
+function getClient() {
+    if (!client) {
+        client = tavily({ apiKey: process.env.TAVILY_API_KEY });
+    }
+    return client;
+}
+
+/**
+ * Search the web and return structured results.
+ * @returns {Promise<{ query: string, results: { title: string, url: string, content: string, score: number }[] }>}
+ */
+export async function searchWeb(query) {
+    const response = await getClient().search(query, {
+        maxResults: 5,
+        searchDepth: "basic",
+    });
+
+    const results = (response?.results ?? []).map((result) => ({
+        title: result.title ?? "",
+        url: result.url ?? "",
+        content: result.content ?? "",
+        score: typeof result.score === "number" ? result.score : 0,
+    }));
+
+    return { query, results };
+}
+
+/** Tool implementation â€” returns a serializable string for the LLM. */
+export async function searchOnInternet({ query }) {
+    const data = await searchWeb(query);
+    return JSON.stringify(data);
+}
+
+export const searchInternetTool = tool(searchOnInternet, {
+    name: "searchInternet",
+    description:
+        "Search the live internet. Use it for news, prices, releases, or any information that may have changed recently.",
+    schema: z.object({
+        query: z.string().describe("The search query to look up on the internet."),
+    }),
+});
+
+export default searchInternetTool;
+
+
+===== Backend\src\services\mail.service.js =====
+import { Resend } from "resend";
+
+let resendClient = null;
+
+function getClient() {
+    if (!resendClient) {
+        resendClient = new Resend(process.env.RESEND_API_KEY);
+    }
+    return resendClient;
+}
+
+export async function sendEmail({ to, subject, html, text }) {
+    try {
+        const { data, error } = await getClient().emails.send({
+            from: process.env.MAIL_FROM || "Oi <onboarding@resend.dev>",
+            to: [to],
+            subject,
+            html,
+            text,
+        });
+
+        if (error) {
+            console.error("Resend error:", error);
+            throw new Error(error.message);
+        }
+
+        return data;
+    } catch (error) {
+        console.error("Error sending email:", error.message);
+        throw error;
+    }
+}
+
+
+===== Backend\src\sockets\server.socket.js =====
+import { Server } from "socket.io";
+import jwt from "jsonwebtoken";
+
+let io = null;
+
+function readTokenFromHandshake(socket) {
+    const rawCookie = socket.handshake?.headers?.cookie || "";
+    const match = rawCookie
+        .split(";")
+        .map((part) => part.trim())
+        .find((part) => part.startsWith("token="));
+
+    return match ? decodeURIComponent(match.slice("token=".length)) : null;
+}
+
+export function initSocket(httpServer) {
+    io = new Server(httpServer, {
+        cors: {
+            origin: process.env.CLIENT_URL || "http://localhost:5173",
+            credentials: true,
+        },
+    });
+
+    io.use((socket, next) => {
+        const token = readTokenFromHandshake(socket);
+        if (!token) return next(new Error("Unauthorized"));
+
+        try {
+            socket.user = jwt.verify(token, process.env.JWT_SECRET);
+            next();
+        } catch {
+            next(new Error("Unauthorized"));
+        }
+    });
+
+    io.on("connection", (socket) => {
+        const userId = socket.user?.userId;
+        if (!userId) {
+            socket.disconnect(true);
+            return;
+        }
+
+        socket.join(`user:${userId}`);
+        console.log(`Socket connected: user ${userId} (${socket.id})`);
+        socket.emit("connected", { userId });
+
+        socket.on("disconnect", (reason) => {
+            console.log(`Socket disconnected: user ${userId} (${reason})`);
+        });
+    });
+
+    return io;
+}
+
+export function getIO() {
+    if (!io) throw new Error("Socket.io not initialized");
+    return io;
+}
+
+/** Emits an event to every socket of a single user. */
+export function emitToUser(userId, event, payload) {
+    if (!io || !userId) return;
+    io.to(`user:${userId}`).emit(event, payload);
+}
+
+
+===== Backend\src\utils\ApiError.js =====
+export class ApiError extends Error {
+    constructor(statusCode, message, err = null) {
+        super(message);
+        this.name = "ApiError";
+        this.statusCode = statusCode;
+        this.err = err;
+        Error.captureStackTrace?.(this, ApiError);
+    }
+
+    static badRequest(message = "Bad request", err = null) {
+        return new ApiError(400, message, err);
+    }
+
+    static unauthorized(message = "Unauthorized", err = null) {
+        return new ApiError(401, message, err);
+    }
+
+    static forbidden(message = "Forbidden", err = null) {
+        return new ApiError(403, message, err);
+    }
+
+    static notFound(message = "Not found", err = null) {
+        return new ApiError(404, message, err);
+    }
+
+    static conflict(message = "Conflict", err = null) {
+        return new ApiError(409, message, err);
+    }
+}
+
+export default ApiError;
+
+
+===== Backend\src\utils\asyncHandler.js =====
+/**
+ * Wraps an async route handler so rejected promises are forwarded to Express.
+ * @param {(req: import("express").Request, res: import("express").Response, next: import("express").NextFunction) => Promise<unknown>} fn
+ */
+export function asyncHandler(fn) {
+    return function wrapped(req, res, next) {
+        Promise.resolve(fn(req, res, next)).catch(next);
+    };
+}
+
+export default asyncHandler;
+
+
+===== Backend\src\utils\sse.js =====
+/** Serializes a single Server-Sent Event frame. */
+export function formatSse(event, data = {}) {
+    return `event: ${event}\ndata: ${JSON.stringify(data)}\n\n`;
+}
+
+/** Creates an `emit(event, data)` writer bound to an Express response. */
+export function createSseWriter(res) {
+    return function emit(event, data = {}) {
+        if (res.writableEnded) return;
+        res.write(formatSse(event, data));
+    };
+}
+
+
+===== Backend\src\validators\auth.validator.js =====
+import { body, validationResult } from "express-validator";
+
+export function normalizeEmail(value) {
+    if (typeof value !== "string") return value;
+    return value.trim().toLowerCase();
+}
+
+export function validate(req, res, next) {
+    const errors = validationResult(req);
+    if (!errors.isEmpty()) {
+        const details = errors.array();
+        return res.status(400).json({
+            success: false,
+            message: details[0]?.msg || "Validation failed",
+            err: "ValidationError",
+            errors: details,
+        });
+    }
+    next();
+}
+
+const emailField = () =>
+    body("email")
+        .trim()
+        .customSanitizer(normalizeEmail)
+        .notEmpty().withMessage("Email is required")
+        .isEmail().withMessage("Please provide a valid email");
+
+const passwordField = (label = "Password") =>
+    body("password")
+        .notEmpty().withMessage(`${label} is required`)
+        .isLength({ min: 6 }).withMessage(`${label} must be at least 6 characters`);
+
+export const registerValidator = [
+    body("username")
+        .trim()
+        .notEmpty().withMessage("Username is required")
+        .isLength({ min: 3, max: 30 }).withMessage("Username must be between 3 and 30 characters")
+        .matches(/^[a-zA-Z0-9_]+$/).withMessage("Username can only contain letters, numbers, and underscores"),
+
+    emailField(),
+    passwordField(),
+    validate,
+];
+
+export const loginValidator = [
+    emailField(),
+    passwordField(),
+    validate,
+];
+
+export const resendEmailValidator = [
+    emailField(),
+    validate,
+];
+
+export const forgotPasswordValidator = [
+    emailField(),
+    validate,
+];
+
+export const resetPasswordValidator = [
+    body("token").trim().notEmpty().withMessage("Reset token is required"),
+    passwordField(),
+    validate,
+];
+
+
+===== Backend\src\validators\chat.validator.js =====
+import { body } from "express-validator";
+import { validate } from "./auth.validator.js";
+
+export const sendMessageValidator = [
+    body("message")
+        .isString().withMessage("Message must be a string")
+        .trim()
+        .notEmpty().withMessage("Message is required")
+        .isLength({ max: 8000 }).withMessage("Message is too long"),
+    validate,
+];
+
+export const renameChatValidator = [
+    body("title")
+        .isString().withMessage("Title must be a string")
+        .trim()
+        .notEmpty().withMessage("Title is required")
+        .isLength({ min: 1, max: 100 }).withMessage("Title must be between 1 and 100 characters"),
+    validate,
+];
+
+
+===== Backend\tests\auth-flow.test.js =====
+import test from 'node:test';
+import assert from 'node:assert/strict';
+
+import { normalizeEmail, loginValidator } from '../src/validators/auth.validator.js';
+
+test('normalizeEmail trims and lowercases email values', () => {
+  assert.equal(normalizeEmail('  USER@Example.com  '), 'user@example.com');
+});
+
+test('login validation normalizes email before checking it', async () => {
+  const req = {
+    body: {
+      email: '  USER@Example.com  ',
+      password: 'secret123',
+    },
+  };
+
+  const res = {
+    status(code) {
+      this.code = code;
+      return this;
+    },
+    json(payload) {
+      this.payload = payload;
+      return this;
+    },
+  };
+
+  let calledNext = false;
+  const next = () => {
+    calledNext = true;
+  };
+
+  for (const middleware of loginValidator) {
+    await middleware(req, res, next);
+  }
+
+  assert.equal(req.body.email, 'user@example.com');
+  assert.equal(calledNext, true);
+});
+
+
+===== Backend\tests\chat-flow.test.js =====
+import test from "node:test";
+import assert from "node:assert/strict";
+
+import chatModel from "../src/models/chat.model.js";
+import messageModel from "../src/models/message.model.js";
+import userModel from "../src/models/user.model.js";
+import { deleteChat, getMessages } from "../src/controllers/chat.controllers.js";
+import { resend } from "../src/controllers/auth.controllers.js";
+import { streamAnswer } from "../src/services/ai/chat.service.js";
+import { formatSse } from "../src/utils/sse.js";
+
+function createRes() {
+    return {
+        code: 200,
+        payload: null,
+        headersSent: false,
+        writableEnded: true,
+        status(code) {
+            this.code = code;
+            return this;
+        },
+        json(payload) {
+            this.payload = payload;
+            return this;
+        },
+        cookie() { },
+        clearCookie() { },
+        redirect() { },
+    };
+}
+
+async function runHandler(handler, req) {
+    const res = createRes();
+    let nextError = null;
+    handler(req, res, (error) => {
+        nextError = error;
+    });
+    await new Promise((resolve) => setImmediate(resolve));
+    return { res, nextError };
+}
+
+test("getMessages scopes the chat lookup to the authenticated user", async () => {
+    const original = chatModel.findOne;
+    let capturedFilter = null;
+
+    chatModel.findOne = async (filter) => {
+        capturedFilter = filter;
+        return null;
+    };
+
+    try {
+        const { nextError } = await runHandler(getMessages, {
+            params: { chatId: "chat-1" },
+            query: {},
+            user: { userId: "user-1" },
+        });
+
+        assert.deepEqual(capturedFilter, { _id: "chat-1", user: "user-1" });
+        assert.equal(nextError?.statusCode, 404);
+    } finally {
+        chatModel.findOne = original;
+    }
+});
+
+test("deleteChat uses req.user.userId and clears messages only when the chat existed", async () => {
+    const originalDelete = chatModel.findOneAndDelete;
+    const originalDeleteMany = messageModel.deleteMany;
+
+    let capturedFilter = null;
+    let deletedMessagesFor = null;
+
+    chatModel.findOneAndDelete = async (filter) => {
+        capturedFilter = filter;
+        return { _id: "chat-1" };
+    };
+    messageModel.deleteMany = async (filter) => {
+        deletedMessagesFor = filter.chat;
+        return { deletedCount: 2 };
+    };
+
+    try {
+        await runHandler(deleteChat, {
+            params: { chatId: "chat-1" },
+            user: { userId: "user-1" },
+        });
+
+        assert.deepEqual(capturedFilter, { _id: "chat-1", user: "user-1" });
+        assert.equal(deletedMessagesFor, "chat-1");
+    } finally {
+        chatModel.findOneAndDelete = originalDelete;
+        messageModel.deleteMany = originalDeleteMany;
+    }
+});
+
+test("deleteChat does not touch messages when the chat is missing", async () => {
+    const originalDelete = chatModel.findOneAndDelete;
+    const originalDeleteMany = messageModel.deleteMany;
+
+    let deleteManyCalled = false;
+
+    chatModel.findOneAndDelete = async () => null;
+    messageModel.deleteMany = async () => {
+        deleteManyCalled = true;
+        return {};
+    };
+
+    try {
+        const { nextError } = await runHandler(deleteChat, {
+            params: { chatId: "missing" },
+            user: { userId: "user-1" },
+        });
+
+        assert.equal(deleteManyCalled, false);
+        assert.equal(nextError?.statusCode, 404);
+    } finally {
+        chatModel.findOneAndDelete = originalDelete;
+        messageModel.deleteMany = originalDeleteMany;
+    }
+});
+
+test("resend normalizes the email before querying", async () => {
+    const original = userModel.findOne;
+    let capturedFilter = null;
+
+    userModel.findOne = async (filter) => {
+        capturedFilter = filter;
+        return null;
+    };
+
+    try {
+        const { nextError } = await runHandler(resend, {
+            body: { email: "  USER@Example.com  " },
+        });
+
+        assert.equal(capturedFilter.email, "user@example.com");
+        assert.equal(nextError?.statusCode, 400);
+    } finally {
+        userModel.findOne = original;
+    }
+});
+
+test("streamAnswer emits token events and collects sources", async () => {
+    const events = [];
+    const longContent = "x".repeat(400);
+
+    const streamer = async function* () {
+        yield { chunk: { getType: () => "ai", content: "Hello" } };
+        yield { chunk: { getType: () => "ai", content: " world" } };
+        yield {
+            chunk: {
+                getType: () => "tool",
+                content: JSON.stringify({
+                    query: "oi",
+                    results: [
+                        {
+                            title: "Oi source",
+                            url: "https://example.com/page",
+                            content: longContent,
+                            score: 0.9,
+                        },
+                    ],
+                }),
+            },
+        };
+    };
+
+    const result = await streamAnswer({
+        messages: [{ role: "user", content: "hi" }],
+        emit: (event, data) => events.push([event, data]),
+        streamer,
+    });
+
+    const tokens = events.filter(([event]) => event === "token").map(([, data]) => data.content);
+
+    assert.deepEqual(tokens, ["Hello", " world"]);
+    assert.equal(result.text, "Hello world");
+    assert.equal(result.sources.length, 1);
+    assert.equal(result.sources[0].snippet.length, 300);
+    assert.match(result.sources[0].favicon, /example\.com/);
+});
+
+test("streamAnswer emits a tool event when the agent calls a tool", async () => {
+    const events = [];
+
+    const streamer = async function* () {
+        yield {
+            chunk: {
+                getType: () => "ai",
+                content: "",
+                tool_calls: [{ id: "call-1", name: "searchInternet", args: { query: "latest ai news" } }],
+            },
+        };
+        yield { chunk: { getType: () => "ai", content: "Answer" } };
+    };
+
+    await streamAnswer({
+        messages: [{ role: "user", content: "news?" }],
+        emit: (event, data) => events.push([event, data]),
+        streamer,
+    });
+
+    assert.deepEqual(events[0], ["tool", { name: "searchInternet", query: "latest ai news" }]);
+});
+
+test("formatSse produces valid event-stream frames", () => {
+    assert.equal(formatSse("token", { content: "hi" }), 'event: token\ndata: {"content":"hi"}\n\n');
+});
+
+
+
+===== Frontend\app.routes.jsx =====
+import { createBrowserRouter } from "react-router";
+import Login from "./src/features/auth/pages/Login";
+import Register from "./src/features/auth/pages/Register";
+import Dashboard from "./src/features/chat/pages/Dashboard";
+import Protected from "./src/features/auth/components/Protected";
+import { Navigate } from "react-router";
+import VerifyEmailSuccess from "./src/features/auth/pages/verifyEmailSuccess";
+
+export const router = createBrowserRouter([
+    {
+        path: '/login',
+        element: <Login />
+    },
+    {
+        path: '/register',
+        element: <Register />
+    },
+    {
+        path: '/',
+        element: <Protected> <Dashboard /> </Protected>
+    },
+    {
+        path: '/dashboard',
+        element: <Navigate to='/' replace />
+    },
+    {
+        path: "/verify-email-success",
+        element: <VerifyEmailSuccess />
+    }
+])
+
+===== Frontend\eslint.config.js =====
+import js from '@eslint/js'
+import globals from 'globals'
+import reactHooks from 'eslint-plugin-react-hooks'
+import reactRefresh from 'eslint-plugin-react-refresh'
+import { defineConfig, globalIgnores } from 'eslint/config'
+
+export default defineConfig([
+  globalIgnores(['dist']),
+  {
+    files: ['**/*.{js,jsx}'],
+    extends: [
+      js.configs.recommended,
+      reactHooks.configs.flat.recommended,
+      reactRefresh.configs.vite,
+    ],
+    languageOptions: {
+      globals: globals.browser,
+      parserOptions: { ecmaFeatures: { jsx: true } },
+    },
+  },
+])
+
+
+===== Frontend\index.html =====
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>frontend</title>
+  </head>
+  <body>
+    <div id="root"></div>
+    <script type="module" src="/src/main.jsx"></script>
+  </body>
+</html>
+
+
+===== Frontend\package.json =====
+{
+  "name": "frontend",
+  "private": true,
+  "version": "0.0.0",
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "vite build",
+    "lint": "eslint .",
+    "preview": "vite preview"
+  },
+  "dependencies": {
+    "@gsap/react": "^2.1.2",
+    "@reduxjs/toolkit": "^2.12.0",
+    "@tailwindcss/vite": "^4.3.0",
+    "axios": "^1.17.0",
+    "clsx": "^2.1.1",
+    "gsap": "^3.15.1",
+    "langchain": "^1.4.4",
+    "lucide-react": "^1.95.0",
+    "react": "^19.2.7",
+    "react-dom": "^19.2.7",
+    "react-markdown": "^10.1.0",
+    "react-redux": "^9.3.0",
+    "react-router": "^7.17.0",
+    "rehype-highlight": "^7.0.2",
+    "remark-gfm": "^4.0.1",
+    "socket.io-client": "^4.8.3",
+    "sonner": "^2.0.8",
+    "tailwind-merge": "^3.7.3",
+    "tailwindcss": "^4.3.0"
+  },
+  "devDependencies": {
+    "@eslint/js": "^10.0.1",
+    "@types/react": "^19.2.14",
+    "@types/react-dom": "^19.2.3",
+    "@vitejs/plugin-react": "^6.0.1",
+    "eslint": "^10.3.0",
+    "eslint-plugin-react-hooks": "^7.1.1",
+    "eslint-plugin-react-refresh": "^0.5.2",
+    "globals": "^17.6.0",
+    "vite": "^8.0.12"
+  }
+}
+
+
+===== Frontend\src\app\App.jsx =====
+import { RouterProvider } from "react-router"
+import { router } from "../../app.routes"
+import { useAuth } from "../features/auth/hooks/useAuth"
+import { useEffect } from "react"
+
+
+
+const App = () => {
+  
+  const auth = useAuth()
+
+
+  useEffect(() => {
+    auth.handleGetMe()
+  }, [])
+
+  return (
+    <RouterProvider router={router} />
+  )
+}
+
+export default App
+
+
+===== Frontend\src\app\app.store.js =====
+import { configureStore } from "@reduxjs/toolkit";
+import authReducer  from "../features/auth/auth.slice.js";
+import chatReducer  from "../features/chat/chat.slice.js";
+
+export const store = configureStore({
+    reducer: {
+        auth: authReducer,
+        chat: chatReducer
+    }
+})
+
+===== Frontend\src\app\index.css =====
+@import "tailwindcss";
+@import "../styles/tokens.css";
+@import "../styles/animations.css";
+
+
+
+===== Frontend\src\components\brand\AuroraBackground.jsx =====
+import { useRef } from "react";
+import { gsap, motionOK, useGSAP } from "../../lib/gsap";
+
+/** Slow drifting color blobs + noise, used behind auth pages and the dashboard. */
+const AuroraBackground = ({ className = "fixed inset-0" }) => {
+    const scopeRef = useRef(null);
+
+    useGSAP(
+        () => {
+            const blobs = gsap.utils.toArray(".aurora-blob");
+            if (!blobs.length) return undefined;
+
+            return motionOK(() => {
+                blobs.forEach((blob, index) => {
+                    gsap.to(blob, {
+                        x: `+=${index % 2 === 0 ? 40 : -50}`,
+                        y: `+=${index % 2 === 0 ? -50 : 30}`,
+                        scale: index % 2 === 0 ? 1.12 : 0.92,
+                        duration: 18 + index * 3,
+                        repeat: -1,
+                        yoyo: true,
+                        ease: "sine.inOut",
+                    });
+                });
+            });
+        },
+        { scope: scopeRef }
+    );
+
+    return (
+        <div ref={scopeRef} className={`pointer-events-none z-0 overflow-hidden ${className}`} aria-hidden="true">
+            <div className="aurora-blob absolute left-[-10%] top-[-10%] h-[520px] w-[520px] rounded-full bg-cyan-500/10 blur-[120px]" />
+            <div className="aurora-blob absolute bottom-[-10%] right-[-10%] h-[460px] w-[460px] rounded-full bg-blue-600/10 blur-[110px]" />
+            <div className="aurora-blob absolute left-[55%] top-[40%] h-[320px] w-[320px] rounded-full bg-violet-500/5 blur-[90px]" />
+            <div className="noise-bg absolute inset-0" />
+        </div>
+    );
+};
+
+export default AuroraBackground;
+
+
+===== Frontend\src\components\icons.jsx =====
+import React from 'react'
+
+const base = {
+    xmlns: 'http://www.w3.org/2000/svg',
+    width: 24,
+    height: 24,
+    viewBox: '0 0 24 24',
+    fill: 'none',
+    stroke: 'currentColor',
+    strokeWidth: 2,
+    strokeLinecap: 'round',
+    strokeLinejoin: 'round',
+}
+
+export const IconSearch = ({ className }) => (
+    <svg {...base} className={className}><circle cx="11" cy="11" r="8" /><path d="m21 21-4.3-4.3" /></svg>
+)
+export const IconPlus = ({ className }) => (
+    <svg {...base} className={className}><path d="M5 12h14" /><path d="M12 5v14" /></svg>
+)
+export const IconPaperclip = ({ className }) => (
+    <svg {...base} className={className}><path d="m21.44 11.05-9.19 9.19a6 6 0 0 1-8.49-8.49l8.57-8.57A4 4 0 1 1 18 8.84l-8.59 8.57a2 2 0 0 1-2.83-2.83l8.49-8.48" /></svg>
+)
+export const IconMic = ({ className }) => (
+    <svg {...base} className={className}><path d="M12 19v3" /><path d="M19 10v2a7 7 0 0 1-14 0v-2" /><rect x="9" y="2" width="6" height="13" rx="3" /></svg>
+)
+export const IconArrowRight = ({ className }) => (
+    <svg {...base} className={className}><path d="M5 12h14" /><path d="m12 5 7 7-7 7" /></svg>
+)
+export const IconMenu = ({ className }) => (
+    <svg {...base} className={className}><path d="M4 5h16" /><path d="M4 12h16" /><path d="M4 19h16" /></svg>
+)
+export const IconX = ({ className }) => (
+    <svg {...base} className={className}><path d="M18 6 6 18" /><path d="m6 6 12 12" /></svg>
+)
+export const IconMessage = ({ className }) => (
+    <svg {...base} className={className}><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z" /></svg>
+)
+export const IconSparkles = ({ className }) => (
+    <svg {...base} className={className}><path d="m12 3-1.912 5.813a2 2 0 0 1-1.275 1.275L3 12l5.813 1.912a2 2 0 0 1 1.275 1.275L12 21l1.912-5.813a2 2 0 0 1 1.275-1.275L21 12l-5.813-1.912a2 2 0 0 1-1.275-1.275Z" /></svg>
+)
+export const IconZap = ({ className }) => (
+    <svg {...base} className={className}><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2" /></svg>
+)
+export const IconTarget = ({ className }) => (
+    <svg {...base} className={className}><circle cx="12" cy="12" r="10" /><circle cx="12" cy="12" r="6" /><circle cx="12" cy="12" r="2" /></svg>
+)
+export const IconChevronRight = ({ className }) => (
+    <svg {...base} className={className}><path d="m9 18 6-6-6-6" /></svg>
+)
+export const IconMail = ({ className }) => (
+    <svg {...base} className={className}><rect x="2" y="4" width="20" height="16" rx="2" /><path d="m22 7-8.97 5.7a1.94 1.94 0 0 1-2.06 0L2 7" /></svg>
+)
+export const IconLock = ({ className }) => (
+    <svg {...base} className={className}><rect x="3" y="11" width="18" height="11" rx="2" /><path d="M7 11V7a5 5 0 0 1 10 0v4" /></svg>
+)
+export const IconUser = ({ className }) => (
+    <svg {...base} className={className}><path d="M19 21v-2a4 4 0 0 0-4-4H9a4 4 0 0 0-4 4v2" /><circle cx="12" cy="7" r="4" /></svg>
+)
+export const IconEye = ({ className }) => (
+    <svg {...base} className={className}><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7-10-7-10-7Z" /><circle cx="12" cy="12" r="3" /></svg>
+)
+export const IconEyeOff = ({ className }) => (
+    <svg {...base} className={className}><path d="M9.9 4.24A9.12 9.12 0 0 1 12 4c6.5 0 10 8 10 8a17 17 0 0 1-2.29 3.36M6.1 6.1C3.2 7.9 2 12 2 12s3.5 8 10 8a9.7 9.7 0 0 0 5.15-1.45" /><path d="M14.12 14.12a3 3 0 1 1-4.24-4.24" /><path d="M1 1l22 22" /></svg>
+)
+export const IconAlert = ({ className }) => (
+    <svg {...base} className={className}><path d="M10.29 3.86 1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0Z" /><path d="M12 9v4" /><path d="M12 17h.01" /></svg>
+)
+export const IconTrash = ({ className }) => (
+    <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className={className}><path d="M3 6h18" /><path d="M19 6v14c0 1-1 2-2 2H7c-1 0-2-1-2-2V6" /><path d="M8 6V4c0-1 1-2 2-2h4c1 0 2 1 2 2v2" /></svg>
+);
+
+
+===== Frontend\src\config\constants.js =====
+import { MessageSquare, Search, Sparkles, Target, Zap } from "lucide-react";
+
+export const APP_NAME = "Oi";
+export const APP_TAGLINE = "The watchdog of the internet";
+
+export const SUGGESTED_PROMPTS = [
+    {
+        icon: Search,
+        text: "What happened in tech this week?",
+        hint: "Live web search",
+        color: "text-cyan-300",
+        bg: "bg-cyan-400/10",
+    },
+    {
+        icon: Zap,
+        text: "Explain how vector databases work",
+        hint: "Deep dive",
+        color: "text-amber-300",
+        bg: "bg-amber-400/10",
+    },
+    {
+        icon: Target,
+        text: "Compare Redis and Postgres for caching",
+        hint: "Comparison",
+        color: "text-rose-300",
+        bg: "bg-rose-400/10",
+    },
+    {
+        icon: Sparkles,
+        text: "Draft a launch plan for a side project",
+        hint: "Planning",
+        color: "text-violet-300",
+        bg: "bg-violet-400/10",
+    },
+    {
+        icon: MessageSquare,
+        text: "Summarize the latest AI research papers",
+        hint: "Research",
+        color: "text-blue-300",
+        bg: "bg-blue-400/10",
+    },
+    {
+        icon: Zap,
+        text: "Write a SQL query to find churned users",
+        hint: "Code",
+        color: "text-emerald-300",
+        bg: "bg-emerald-400/10",
+    },
+];
+
+export const SIDEBAR_WIDTH = 280;
+
+export default { APP_NAME, APP_TAGLINE, SUGGESTED_PROMPTS, SIDEBAR_WIDTH };
+
+
+===== Frontend\src\features\auth\auth.slice.js =====
+import { createSlice } from "@reduxjs/toolkit";
+
+export const authSlice = createSlice({
+    name: "auth",
+    initialState: {
+        user: null,
+        loading: false,
+        error: null
+    },
+    reducers: {
+        setUser: (state, action) => {
+            state.user = action.payload
+        },
+        setLoading: (state, action) => {
+            state.loading = action.payload
+        },
+        setError: (state, action) => {
+            state.error = action.payload
+        }
+    }
+})
+
+
+export const { setUser, setLoading, setError} = authSlice.actions
+export default authSlice.reducer
+
+===== Frontend\src\features\auth\components\Protected.jsx =====
+import React from 'react'
+import { useSelector } from 'react-redux'
+import { Navigate } from 'react-router'
+
+const Protected = ({ children }) => {
+    const user = useSelector(state => state.auth.user)
+    const loading = useSelector(state => state.auth.loading)
+
+    if (loading) {
+        return (
+            <div className="min-h-screen bg-void flex items-center justify-center relative overflow-hidden">
+                <div className="absolute top-1/4 left-1/4 w-96 h-96 bg-cyan-500/10 rounded-full blur-[100px] animate-pulse-glow" />
+                <div className="absolute bottom-1/4 right-1/4 w-80 h-80 bg-blue-600/10 rounded-full blur-[80px] animate-pulse-glow" style={{ animationDelay: '-2s' }} />
+                
+                <div className="relative flex flex-col items-center gap-5">
+                    <div className="relative">
+                        <div className="absolute inset-0 bg-cyan-500/30 rounded-2xl blur-xl animate-pulse" />
+                        <div className="relative w-14 h-14 rounded-2xl bg-linear-to-br from-gray-800 to-gray-900 border border-gray-700 flex items-center justify-center shadow-2xl">
+                            <svg viewBox="0 0 120 120" className="w-10 h-10" xmlns="http://www.w3.org/2000/svg">
+                                <defs>
+                                    <linearGradient id="pg" x1="0%" y1="0%" x2="100%" y2="100%">
+                                        <stop offset="0%" stopColor="#4B5563" />
+                                        <stop offset="100%" stopColor="#1F2937" />
+                                    </linearGradient>
+                                </defs>
+                                <path d="M20 85 L25 75 L30 85 L35 75 L40 85 L45 75 L50 85 L55 75 L60 85 L65 75 L70 85 L75 75 L80 85 L85 75 L90 85 L95 75 L100 85" fill="#374151" stroke="#6B7280" strokeWidth="2" />
+                                <path d="M25 80 C25 50 30 20 60 20 C90 20 95 50 95 80 C95 95 85 105 60 105 C35 105 25 95 25 80Z" fill="url(#pg)" stroke="#6B7280" strokeWidth="2" />
+                                <circle cx="42" cy="55" r="10" fill="#111827" stroke="#4B5563" strokeWidth="2" />
+                                <circle cx="42" cy="55" r="5" fill="#06B6D4" className="animate-pulse" />
+                                <circle cx="44" cy="53" r="2" fill="white" opacity="0.8" />
+                                <path d="M68 50 Q78 55 88 50" fill="none" stroke="#111827" strokeWidth="3" strokeLinecap="round" />
+                                <ellipse cx="60" cy="72" rx="12" ry="8" fill="#111827" stroke="#4B5563" strokeWidth="2" />
+                            </svg>
+                        </div>
+                    </div>
+                    <div className="flex gap-1.5">
+                        <div className="w-2 h-2 rounded-full bg-cyan-400 animate-thinking" />
+                        <div className="w-2 h-2 rounded-full bg-cyan-400 animate-thinking" style={{ animationDelay: '0.2s' }} />
+                        <div className="w-2 h-2 rounded-full bg-cyan-400 animate-thinking" style={{ animationDelay: '0.4s' }} />
+                    </div>
+                    <p className="text-xs text-gray-600 font-medium tracking-wide uppercase">Authenticating</p>
+                </div>
+            </div>
+        )
+    }
+
+    if (!user) {
+        return <Navigate to='/login' replace />
+    }
+
+    return children;
+}
+
+export default Protected
+
+
+===== Frontend\src\features\auth\hooks\useAuth.js =====
+import { useDispatch } from "react-redux";
+import { login, register, getMe } from "../service/auth.api";
+import { setUser, setLoading, setError } from "../auth.slice";
+// import { data } from "react-router";
+
+
+export function useAuth() {
+
+    const dispatch = useDispatch()
+    const getErrorMessage = (error, fallback) =>
+        error.response?.data?.message || error.response?.data?.errors?.[0]?.msg || fallback
+
+    async function handleRegister({ email, username, password }) {
+        try {
+            dispatch(setLoading(true))
+            dispatch(setError(null))
+            const data = await register({ email, username, password })
+            dispatch(setError(null))
+            // if (data?.user) {
+            //     dispatch(setUser(data.user))
+            // }
+            return data
+        } catch (error) {
+            dispatch(setError(getErrorMessage(error, "Registration failed. Please try again.")))
+            return null
+        } finally {
+            dispatch(setLoading(false))
+        }
+    }
+
+
+    async function handleLogin({ email, password }) {
+        try {
+            dispatch(setLoading(true))
+            dispatch(setError(null))
+            const data = await login({ email, password })
+            dispatch(setUser(data.user))
+            dispatch(setError(null))
+            return data
+        } catch (error) {
+            dispatch(setError(getErrorMessage(error, "Login failed. Please try again.")))
+            return null
+        } finally {
+            dispatch(setLoading(false))
+        }
+    }
+
+
+    async function handleGetMe() {
+        try {
+            dispatch(setLoading(true))
+            const data = await getMe()
+            dispatch(setUser(data.user))
+            dispatch(setError(null))
+            return data
+        } catch (error) {
+            if (error.response?.status !== 401) {
+                dispatch(setError(getErrorMessage(error, "Failed to fetch user data")))
+            }
+            return null
+        } finally {
+            dispatch(setLoading(false))
+        }
+    }
+
+
+    return {
+        handleRegister,
+        handleLogin,
+        handleGetMe
+    }
+}
+
+===== Frontend\src\features\auth\pages\Login.jsx =====
+import React, { useState } from 'react'
+import { Link, useNavigate, Navigate } from 'react-router'
+import { useAuth } from '../hooks/useAuth'
+import { useSelector } from 'react-redux'
+
+const IconBulldog = ({ className }) => (
+    <svg viewBox="0 0 120 120" className={className} xmlns="http://www.w3.org/2000/svg">
+        <defs>
+            <linearGradient id="lg" x1="0%" y1="0%" x2="100%" y2="100%">
+                <stop offset="0%" stopColor="#4B5563" />
+                <stop offset="100%" stopColor="#1F2937" />
+            </linearGradient>
+        </defs>
+        <path d="M20 85 L25 75 L30 85 L35 75 L40 85 L45 75 L50 85 L55 75 L60 85 L65 75 L70 85 L75 75 L80 85 L85 75 L90 85 L95 75 L100 85" fill="#374151" stroke="#6B7280" strokeWidth="2" />
+        <path d="M25 80 C25 50 30 20 60 20 C90 20 95 50 95 80 C95 95 85 105 60 105 C35 105 25 95 25 80Z" fill="url(#lg)" stroke="#6B7280" strokeWidth="2" />
+        <circle cx="42" cy="55" r="10" fill="#111827" stroke="#4B5563" strokeWidth="2" />
+        <circle cx="42" cy="55" r="5" fill="#06B6D4" />
+        <circle cx="44" cy="53" r="2" fill="white" opacity="0.8" />
+        <path d="M68 50 Q78 55 88 50" fill="none" stroke="#111827" strokeWidth="3" strokeLinecap="round" />
+        <ellipse cx="60" cy="72" rx="12" ry="8" fill="#111827" stroke="#4B5563" strokeWidth="2" />
+        <path d="M45 85 Q60 92 75 85" fill="none" stroke="#9CA3AF" strokeWidth="2" strokeLinecap="round" />
+    </svg>
+);
+
+const FloatingParticles = () => {
+    const particles = Array.from({ length: 15 }, (_, i) => ({
+        id: i,
+        size: Math.random() * 3 + 1,
+        left: Math.random() * 100,
+        top: Math.random() * 100,
+        duration: Math.random() * 20 + 15,
+        delay: Math.random() * 10,
+        opacity: Math.random() * 0.1 + 0.03,
+    }));
+    return (
+        <div className="fixed inset-0 pointer-events-none overflow-hidden z-0">
+            {particles.map((p) => (
+                <div key={p.id} className="absolute rounded-full bg-cyan-400 animate-float"
+                    style={{
+                        width: p.size, height: p.size,
+                        left: `${p.left}%`, top: `${p.top}%`,
+                        opacity: p.opacity,
+                        animationDuration: `${p.duration}s`,
+                        animationDelay: `${p.delay}s`,
+                        filter: 'blur(1px)',
+                    }} />
+            ))}
+        </div>
+    );
+};
+
+const Login = () => {
+    const [email, setEmail] = useState('')
+    const [password, setPassword] = useState('')
+    const user = useSelector(state => state.auth.user)
+    const loading = useSelector(state => state.auth.loading)
+    const error = useSelector(state => state.auth.error)
+    const { handleLogin } = useAuth()
+    const navigate = useNavigate()
+
+    const submitForm = async (e) => {
+        e.preventDefault()
+        const result = await handleLogin({ email, password })
+        if (result?.success) navigate("/")
+    }
+
+    if (!loading && user) return <Navigate to="/" replace />
+
+    return (
+        <section className="min-h-screen bg-void relative overflow-hidden flex items-center justify-center px-4 py-10 sm:px-6 lg:px-8">
+            {/* Background Effects */}
+            <div className="absolute top-[-10%] left-[-10%] w-[500px] h-[500px] bg-cyan-500/10 rounded-full blur-[120px] animate-aurora" />
+            <div className="absolute bottom-[-10%] right-[-10%] w-[400px] h-[400px] bg-blue-600/10 rounded-full blur-[100px] animate-aurora" style={{ animationDelay: '-7s' }} />
+            <div className="absolute inset-0 noise-bg" />
+            <FloatingParticles />
+
+            <div className="relative z-10 w-full max-w-md">
+                <div className="bg-surface/60 backdrop-blur-2xl rounded-3xl border border-white/[0.06] shadow-2xl shadow-black/50 p-8 sm:p-10">
+                    {/* Logo */}
+                    <div className="flex flex-col items-center mb-8">
+                        <div className="relative mb-4">
+                            <div className="absolute inset-0 bg-cyan-500/20 rounded-2xl blur-lg" />
+                            <div className="relative w-14 h-14 rounded-2xl bg-linear-to-br from-gray-800 to-gray-900 border border-gray-700 flex items-center justify-center shadow-xl">
+                                <IconBulldog className="w-10 h-10" />
+                            </div>
+                        </div>
+                        <h1 className="text-3xl font-bold tracking-tight">
+                            <span className="bg-linear-to-r from-white via-gray-200 to-gray-400 bg-clip-text text-transparent">Welcome back</span>
+                        </h1>
+                        <p className="mt-2 text-sm text-gray-500">Sign in to continue to Oi</p>
+                    </div>
+
+                    <form onSubmit={submitForm} className="space-y-5">
+                        {error && (
+                            <p role="alert" className="rounded-lg border border-red-500/30 bg-red-500/10 px-4 py-3 text-sm text-red-300">
+                                {error}
+                            </p>
+                        )}
+                        <div className="group">
+                            <label htmlFor="email" className="block text-xs font-semibold text-gray-500 uppercase tracking-wider mb-2 ml-1">
+                                Email
+                            </label>
+                            <input
+                                id="email"
+                                type="email"
+                                value={email}
+                                onChange={(e) => setEmail(e.target.value)}
+                                placeholder="you@example.com"
+                                required
+                                className="w-full rounded-xl border border-white/10 bg-black/30 px-4 py-3.5 text-sm text-gray-100 placeholder:text-gray-600 outline-none transition-all duration-200 focus:border-cyan-500/50 focus:ring-2 focus:ring-cyan-500/20 focus:bg-black/40"
+                            />
+                        </div>
+
+                        <div className="group">
+                            <label htmlFor="password" className="block text-xs font-semibold text-gray-500 uppercase tracking-wider mb-2 ml-1">
+                                Password
+                            </label>
+                            <input
+                                id="password"
+                                type="password"
+                                value={password}
+                                onChange={(e) => setPassword(e.target.value)}
+                                placeholder="â€¢â€¢â€¢â€¢â€¢â€¢â€¢â€¢"
+                                required
+                                className="w-full rounded-xl border border-white/10 bg-black/30 px-4 py-3.5 text-sm text-gray-100 placeholder:text-gray-600 outline-none transition-all duration-200 focus:border-cyan-500/50 focus:ring-2 focus:ring-cyan-500/20 focus:bg-black/40"
+                            />
+                        </div>
+
+                        <button
+                            type="submit"
+                            disabled={loading}
+                            className="w-full relative overflow-hidden rounded-xl bg-linear-to-r from-cyan-500 to-blue-600 px-4 py-3.5 text-sm font-bold text-black shadow-lg shadow-cyan-500/20 transition-all duration-200 hover:shadow-cyan-500/30 hover:scale-[1.02] active:scale-[0.98] disabled:opacity-60 disabled:cursor-not-allowed"
+                        >
+                            <span className="relative z-10">{loading ? 'Signing in...' : 'Sign In'}</span>
+                        </button>
+                    </form>
+
+                    <div className="mt-8 flex items-center gap-4">
+                        <div className="h-px flex-1 bg-white/10" />
+                        <span className="text-xs text-gray-600 font-medium uppercase tracking-wider">or</span>
+                        <div className="h-px flex-1 bg-white/10" />
+                    </div>
+
+                    <p className="mt-8 text-center text-sm text-gray-500">
+                        Don&apos;t have an account?{' '}
+                        <Link to="/register" className="font-semibold text-cyan-400 hover:text-cyan-300 transition-colors relative group">
+                            Create one
+                            <span className="absolute -bottom-0.5 left-0 w-0 h-px bg-cyan-400 transition-all group-hover:w-full" />
+                        </Link>
+                    </p>
+                </div>
+            </div>
+        </section>
+    )
+}
+
+export default Login
+
+===== Frontend\src\features\auth\pages\Register.jsx =====
+import React, { useState } from 'react'
+import { Link } from 'react-router'
+import { useAuth } from '../hooks/useAuth'
+import { useSelector } from 'react-redux'
+
+const IconBulldog = ({ className }) => (
+    <svg viewBox="0 0 120 120" className={className} xmlns="http://www.w3.org/2000/svg">
+        <defs>
+            <linearGradient id="rg" x1="0%" y1="0%" x2="100%" y2="100%">
+                <stop offset="0%" stopColor="#4B5563" />
+                <stop offset="100%" stopColor="#1F2937" />
+            </linearGradient>
+        </defs>
+        <path d="M20 85 L25 75 L30 85 L35 75 L40 85 L45 75 L50 85 L55 75 L60 85 L65 75 L70 85 L75 75 L80 85 L85 75 L90 85 L95 75 L100 85" fill="#374151" stroke="#6B7280" strokeWidth="2" />
+        <path d="M25 80 C25 50 30 20 60 20 C90 20 95 50 95 80 C95 95 85 105 60 105 C35 105 25 95 25 80Z" fill="url(#rg)" stroke="#6B7280" strokeWidth="2" />
+        <circle cx="42" cy="55" r="10" fill="#111827" stroke="#4B5563" strokeWidth="2" />
+        <circle cx="42" cy="55" r="5" fill="#06B6D4" />
+        <circle cx="44" cy="53" r="2" fill="white" opacity="0.8" />
+        <path d="M68 50 Q78 55 88 50" fill="none" stroke="#111827" strokeWidth="3" strokeLinecap="round" />
+        <ellipse cx="60" cy="72" rx="12" ry="8" fill="#111827" stroke="#4B5563" strokeWidth="2" />
+        <path d="M45 85 Q60 92 75 85" fill="none" stroke="#9CA3AF" strokeWidth="2" strokeLinecap="round" />
+    </svg>
+);
+
+const FloatingParticles = () => {
+    const particles = Array.from({ length: 15 }, (_, i) => ({
+        id: i,
+        size: Math.random() * 3 + 1,
+        left: Math.random() * 100,
+        top: Math.random() * 100,
+        duration: Math.random() * 20 + 15,
+        delay: Math.random() * 10,
+        opacity: Math.random() * 0.1 + 0.03,
+    }));
+    return (
+        <div className="fixed inset-0 pointer-events-none overflow-hidden z-0">
+            {particles.map((p) => (
+                <div key={p.id} className="absolute rounded-full bg-cyan-400 animate-float"
+                    style={{
+                        width: p.size, height: p.size,
+                        left: `${p.left}%`, top: `${p.top}%`,
+                        opacity: p.opacity,
+                        animationDuration: `${p.duration}s`,
+                        animationDelay: `${p.delay}s`,
+                        filter: 'blur(1px)',
+                    }} />
+            ))}
+        </div>
+    );
+};
+
+const Register = () => {
+    const [username, setUsername] = useState('')
+    const [email, setEmail] = useState('')
+    const [password, setPassword] = useState('')
+    const [verificationSent, setVerificationSent] = useState(false)
+    const { handleRegister } = useAuth()
+    const loading = useSelector(state => state.auth.loading)
+    const error = useSelector(state => state.auth.error)
+
+    const submitForm = async (e) => {
+        e.preventDefault()
+
+        const result = await handleRegister({
+            username,
+            email,
+            password
+        })
+
+        if (result?.success) {
+            setVerificationSent(true)
+        }
+    }
+
+    return (
+        <section className="min-h-screen bg-void relative overflow-hidden flex items-center justify-center px-4 py-10 sm:px-6 lg:px-8">
+            <div className="absolute top-[-10%] left-[-10%] w-[500px] h-[500px] bg-cyan-500/10 rounded-full blur-[120px] animate-aurora" />
+            <div className="absolute bottom-[-10%] right-[-10%] w-[400px] h-[400px] bg-blue-600/10 rounded-full blur-[100px] animate-aurora" style={{ animationDelay: '-7s' }} />
+            <div className="absolute inset-0 noise-bg" />
+            <FloatingParticles />
+
+            <div className="relative z-10 w-full max-w-md">
+                <div className="bg-surface/60 backdrop-blur-2xl rounded-3xl border border-white/[0.06] shadow-2xl shadow-black/50 p-8 sm:p-10">
+                    <div className="flex flex-col items-center mb-8">
+                        <div className="relative mb-4">
+                            <div className="absolute inset-0 bg-cyan-500/20 rounded-2xl blur-lg" />
+                            <div className="relative w-14 h-14 rounded-2xl bg-linear-to-br from-gray-800 to-gray-900 border border-gray-700 flex items-center justify-center shadow-xl">
+                                <IconBulldog className="w-10 h-10" />
+                            </div>
+                        </div>
+                        <h1 className="text-3xl font-bold tracking-tight">
+                            <span className="bg-linear-to-r from-white via-gray-200 to-gray-400 bg-clip-text text-transparent">Create Account</span>
+                        </h1>
+                        <p className="mt-2 text-sm text-gray-500">Join Oi and start searching</p>
+                    </div>
+
+                    <form onSubmit={submitForm} className="space-y-5">
+                        {error && (
+                            <p role="alert" className="rounded-lg border border-red-500/30 bg-red-500/10 px-4 py-3 text-sm text-red-300">
+                                {error}
+                            </p>
+                        )}
+                        <div>
+                            <label htmlFor="username" className="block text-xs font-semibold text-gray-500 uppercase tracking-wider mb-2 ml-1">Username</label>
+                            <input id="username" type="text" value={username} onChange={(e) => setUsername(e.target.value)} placeholder="johndoe" required
+                                className="w-full rounded-xl border border-white/10 bg-black/30 px-4 py-3.5 text-sm text-gray-100 placeholder:text-gray-600 outline-none transition-all focus:border-cyan-500/50 focus:ring-2 focus:ring-cyan-500/20 focus:bg-black/40" />
+                        </div>
+
+                        <div>
+                            <label htmlFor="email" className="block text-xs font-semibold text-gray-500 uppercase tracking-wider mb-2 ml-1">Email</label>
+                            <input id="email" type="email" value={email} onChange={(e) => setEmail(e.target.value)} placeholder="you@example.com" required
+                                className="w-full rounded-xl border border-white/10 bg-black/30 px-4 py-3.5 text-sm text-gray-100 placeholder:text-gray-600 outline-none transition-all focus:border-cyan-500/50 focus:ring-2 focus:ring-cyan-500/20 focus:bg-black/40" />
+                        </div>
+
+                        <div>
+                            <label htmlFor="password" className="block text-xs font-semibold text-gray-500 uppercase tracking-wider mb-2 ml-1">Password</label>
+                            <input id="password" type="password" value={password} onChange={(e) => setPassword(e.target.value)} placeholder="â€¢â€¢â€¢â€¢â€¢â€¢â€¢â€¢" required
+                                className="w-full rounded-xl border border-white/10 bg-black/30 px-4 py-3.5 text-sm text-gray-100 placeholder:text-gray-600 outline-none transition-all focus:border-cyan-500/50 focus:ring-2 focus:ring-cyan-500/20 focus:bg-black/40" />
+                        </div>
+
+                        <button type="submit" disabled={loading} className="w-full relative overflow-hidden rounded-xl bg-linear-to-r from-cyan-500 to-blue-600 px-4 py-3.5 text-sm font-bold text-black shadow-lg shadow-cyan-500/20 transition-all hover:shadow-cyan-500/30 hover:scale-[1.02] active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-60">
+                            {loading ? 'Creating account...' : 'Create Account'}
+                        </button>
+                    </form>
+
+                    <div className="mt-8 flex items-center gap-4">
+                        <div className="h-px flex-1 bg-white/10" />
+                        <span className="text-xs text-gray-600 font-medium uppercase tracking-wider">or</span>
+                        <div className="h-px flex-1 bg-white/10" />
+                    </div>
+
+                    <p className="mt-8 text-center text-sm text-gray-500">
+                        Already have an account?{' '}
+                        <Link to="/login" className="font-semibold text-cyan-400 hover:text-cyan-300 transition-colors relative group">
+                            Sign in
+                            <span className="absolute -bottom-0.5 left-0 w-0 h-px bg-cyan-400 transition-all group-hover:w-full" />
+                        </Link>
+                    </p>
+                </div>
+            </div>
+
+            {verificationSent && (
+                <div className="fixed right-6 bottom-6 z-50 w-full max-w-sm animate-in slide-in-from-right duration-300">
+
+                    <div className="rounded-2xl border border-cyan-500/30 bg-gray-900/95 backdrop-blur-xl p-5 shadow-2xl shadow-cyan-500/10">
+
+                        <div className="flex items-start gap-4">
+
+                            <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-cyan-500/15 text-cyan-400">
+                                âœ“
+                            </div>
+
+                            <div>
+                                <h3 className="font-semibold text-white">
+                                    Verification email sent!
+                                </h3>
+
+                                <p className="mt-1 text-sm leading-relaxed text-gray-400">
+                                    We've sent a verification link to{" "}
+                                    <span className="text-cyan-400">
+                                        {email}
+                                    </span>.
+                                    Please check your inbox and click the link to verify your account.
+                                </p>
+                            </div>
+
+                            <button
+                                onClick={() => setVerificationSent(false)}
+                                className="text-gray-500 transition hover:text-white"
+                            >
+                                âœ•
+                            </button>
+
+                        </div>
+                    </div>
+
+                </div>
+            )}
+        </section>
+    )
+}
+
+export default Register
+
+===== Frontend\src\features\auth\pages\VerifyEmailSuccess.jsx =====
+import React, { useEffect } from "react";
+import { useNavigate } from "react-router";
+import { useAuth } from "../hooks/useAuth";
+
+const verifyEmailSuccess = () => {
+
+    const navigate = useNavigate();
+    const { handleGetMe } = useAuth();
+
+    useEffect(() => {
+
+        async function verifyUser() {
+
+            const result = await handleGetMe();
+
+            if (result?.user) {
+
+                setTimeout(() => {
+                    navigate("/");
+                }, 2000);
+
+            } else {
+                navigate("/login");
+            }
+        }
+
+        verifyUser();
+
+    }, []);
+
+    return (
+        <div className="min-h-screen bg-void flex items-center justify-center">
+
+            <div className="text-center">
+
+                <div className="text-5xl mb-5">
+                    âœ“
+                </div>
+
+                <h1 className="text-2xl font-bold text-white">
+                    Email Verified Successfully!
+                </h1>
+
+                <p className="mt-3 text-gray-400">
+                    Your account has been verified. Redirecting you...
+                </p>
+
+            </div>
+
+        </div>
+    );
+}
+
+export default verifyEmailSuccess;
+
+
+===== Frontend\src\features\auth\service\auth.api.js =====
+import axios from 'axios'
+
+const api = axios.create({
+    baseURL: "http://localhost:3000",
+    withCredentials: true
+})
+
+
+export async function register({ email, username, password }){
+    const response = await api.post("/api/auth/register", {email, username, password})
+    return response.data
+}
+
+
+export async function login({ email, password }){
+    const response = await api.post("/api/auth/login", {email, password})
+    return response.data
+}
+
+
+export async function getMe(){
+    const response = await api.get("/api/auth/get-me")
+    return response.data
+}
+
+===== Frontend\src\features\chat\chat.slice.js =====
+import { createSlice } from '@reduxjs/toolkit';
+
+
+const chatSlice = createSlice({
+    name: 'chat',
+    initialState: {
+        chats: {},
+        currentChatId: null,
+        isLoading: false,
+        error: null,
+    },
+    reducers: {
+        createNewChat: (state, action) => {
+            const { chatId, title } = action.payload
+            state.chats[ chatId ] = {
+                id: chatId,
+                title,
+                messages: [],
+                lastUpdated: new Date().toISOString(),
+            }
+        },
+        addNewMessage: (state, action) => {
+            const { chatId, content, role } = action.payload
+            if (state.chats[chatId]) {
+                state.chats[chatId].messages = [
+                    ...state.chats[chatId].messages,
+                    { content, role }
+                ]
+            }
+        },
+        addMessages: (state, action) => {
+            const { chatId, messages } = action.payload
+            if (state.chats[chatId]) {
+                state.chats[chatId].messages = [
+                    ...state.chats[chatId].messages,
+                    ...messages
+                ]
+            }
+        },
+        setChats: (state, action) => {
+            state.chats = action.payload
+        },
+        setCurrentChatId: (state, action) => {
+            state.currentChatId = action.payload
+        },
+        setLoading: (state, action) => {
+            state.isLoading = action.payload
+        },
+        setError: (state, action) => {
+            state.error = action.payload
+        },
+    }
+})
+
+export const { setChats, setCurrentChatId, setLoading, setError, createNewChat, addNewMessage, addMessages } = chatSlice.actions
+export default chatSlice.reducer
+
+
+// chats = {
+//     "docker and AWS": {
+//         messages: [
+//             {
+//                 role: "user",
+//                 content: "What is docker?"
+//             },
+//             {
+//                 role: "ai",
+//                 content: "Docker is a platform that allows developers to automate the deployment of applications inside lightweight, portable containers. It provides an efficient way to package and distribute software, ensuring consistency across different environments."
+//             }
+//         ],
+//         id: "docker and AWS",
+//         lastUpdated: "2024-06-20T12:34:56Z",
+//     }
+
+// }
+
+
+
+
+
+===== Frontend\src\features\chat\hooks\useChat.js =====
+import { initializeSocketConnection } from "../services/chat.socket";
+import { sendMessage, getChats, getMessages, deleteChat } from "../services/chat.api.js";
+import { createNewChat, setChats, setCurrentChatId, setError, setLoading, addMessages, addNewMessage } from "../chat.slice";
+import { useDispatch, useSelector } from "react-redux";
+
+
+
+export const useChat = () => {
+
+    const dispatch = useDispatch()
+
+    async function handleSendMessage({ message, chatId }) {
+        dispatch(setLoading(true))
+        const data = await sendMessage({ message, chatId })
+        console.log(data)
+        const { chat, aiMsg: aiMessage } = data
+        const finalChatId = chatId || chat?._id
+        
+        if (!chatId) {
+            dispatch(createNewChat({
+                chatId: chat._id,
+                title: chat.title,
+            }))
+        }
+        
+        dispatch(addNewMessage({
+            chatId: finalChatId,
+            content: message,
+            role: "user",
+        }))
+        
+        if (aiMessage?.content) {
+            dispatch(addNewMessage({
+                chatId: finalChatId,
+                content: aiMessage.content,
+                role: aiMessage.role || "ai",
+            }))
+        }
+        
+        dispatch(setCurrentChatId(finalChatId))
+        dispatch(setLoading(false))
+    }
+
+    async function handleGetChats() {
+        dispatch(setLoading(true))
+        const data = await getChats()
+        const { chats } = data
+        dispatch(setChats(chats.reduce((acc, chat) => {
+            acc[chat._id] = {
+                id: chat._id,
+                title: chat.title,
+                messages: [],
+                lastUpdated: chat.updatedAt,
+            }
+            return acc
+        }, {})))
+        dispatch(setLoading(false))
+    }
+
+    async function handleOpenChat(chatId, chats) {
+
+        console.log(chats[chatId]?.messages.length)
+
+        if (chats[chatId]?.messages.length === 0) {
+            const data = await getMessages( chatId )
+            const { messages } = data
+
+            const formattedMessages = messages.map(msg => ({
+                content: msg.content,
+                role: msg.role,
+            }))
+
+            // console.log(formattedMessages);
+            
+
+            dispatch(addMessages({
+                chatId,
+                messages: formattedMessages,
+            }))
+
+        }
+        dispatch(setCurrentChatId(chatId))
+    }
+
+    return {
+        initializeSocketConnection,
+        handleSendMessage,
+        handleGetChats,
+        handleOpenChat
+    }
+}
+
+===== Frontend\src\features\chat\pages\Dashboard.jsx =====
+import React, { useEffect, useState, useRef } from 'react'
+import ReactMarkdown from 'react-markdown'
+import { useSelector } from 'react-redux'
+import { useChat } from '../hooks/useChat'
+import remarkGfm from 'remark-gfm'
+
+/* â”€â”€ Icons â”€â”€ */
+const IconSearch = ({ className }) => (
+    <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className={className}><circle cx="11" cy="11" r="8" /><path d="m21 21-4.3-4.3" /></svg>
+);
+const IconPlus = ({ className }) => (
+    <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className={className}><path d="M5 12h14" /><path d="M12 5v14" /></svg>
+);
+const IconPaperclip = ({ className }) => (
+    <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className={className}><path d="m21.44 11.05-9.19 9.19a6 6 0 0 1-8.49-8.49l8.57-8.57A4 4 0 1 1 18 8.84l-8.59 8.57a2 2 0 0 1-2.83-2.83l8.49-8.48" /></svg>
+);
+const IconMic = ({ className }) => (
+    <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className={className}><path d="M12 19v3" /><path d="M19 10v2a7 7 0 0 1-14 0v-2" /><rect x="9" y="2" width="6" height="13" rx="3" /></svg>
+);
+const IconMenu = ({ className }) => (
+    <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className={className}><path d="M4 5h16" /><path d="M4 12h16" /><path d="M4 19h16" /></svg>
+);
+const IconMessage = ({ className }) => (
+    <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className={className}><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z" /></svg>
+);
+const IconSparkles = ({ className }) => (
+    <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className={className}><path d="m12 3-1.912 5.813a2 2 0 0 1-1.275 1.275L3 12l5.813 1.912a2 2 0 0 1 1.275 1.275L12 21l1.912-5.813a2 2 0 0 1 1.275-1.275L21 12l-5.813-1.912a2 2 0 0 1-1.275-1.275Z" /></svg>
+);
+const IconZap = ({ className }) => (
+    <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className={className}><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2" /></svg>
+);
+const IconTarget = ({ className }) => (
+    <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className={className}><circle cx="12" cy="12" r="10" /><circle cx="12" cy="12" r="6" /><circle cx="12" cy="12" r="2" /></svg>
+);
+const IconChevronRight = ({ className }) => (
+    <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className={className}><path d="m9 18 6-6-6-6" /></svg>
+);
+const IconArrowRight = ({ className }) => (
+    <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className={className}><path d="M5 12h14" /><path d="m12 5 7 7-7 7" /></svg>
+);
+const IconTrash = ({ className }) => (
+    <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className={className}><path d="M3 6h18" /><path d="M19 6v14c0 1-1 2-2 2H7c-1 0-2-1-2-2V6" /><path d="M8 6V4c0-1 1-2 2-2h4c1 0 2 1 2 2v2" /></svg>
+);
+const IconSidebar = ({ className }) => (
+    <svg
+        xmlns="http://www.w3.org/2000/svg"
+        width="24"
+        height="24"
+        viewBox="0 0 24 24"
+        fill="none"
+        stroke="currentColor"
+        strokeWidth="1.8"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+        className={className}
+    >
+        <rect x="3" y="5" width="18" height="14" rx="3" />
+        <line x1="9" y1="5" x2="9" y2="19" />
+    </svg>
+);
+
+/* â”€â”€ Constants â”€â”€ */
+const SUGGESTED_PROMPTS = [
+    { text: "Oi, what's Vought hiding this week?", icon: IconSearch, color: "text-cyan-400", bg: "bg-cyan-400/10" },
+    { text: "Break down Compound V for me, mate", icon: IconZap, color: "text-yellow-400", bg: "bg-yellow-400/10" },
+    { text: "How do I track a supe's movements?", icon: IconTarget, color: "text-red-400", bg: "bg-red-400/10" },
+    { text: "Find dirt on Tek Knight's deals", icon: IconSparkles, color: "text-purple-400", bg: "bg-purple-400/10" },
+    { text: "Analyze Homelander's psych profile", icon: IconMessage, color: "text-blue-400", bg: "bg-blue-400/10" },
+    { text: "Best tactics for a stealth op", icon: IconZap, color: "text-emerald-400", bg: "bg-emerald-400/10" },
+];
+
+/* â”€â”€ Bulldog Logo â”€â”€ */
+const BulldogLogo = ({ className = "w-12 h-12", animated = false }) => (
+    <svg viewBox="0 0 120 120" className={className} xmlns="http://www.w3.org/2000/svg">
+        <defs>
+            <linearGradient id="bulldogGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+                <stop offset="0%" stopColor="#4B5563" />
+                <stop offset="100%" stopColor="#1F2937" />
+            </linearGradient>
+            <linearGradient id="collarGrad" x1="0%" y1="0%" x2="0%" y2="100%">
+                <stop offset="0%" stopColor="#374151" />
+                <stop offset="100%" stopColor="#111827" />
+            </linearGradient>
+        </defs>
+        <path d="M20 85 L25 75 L30 85 L35 75 L40 85 L45 75 L50 85 L55 75 L60 85 L65 75 L70 85 L75 75 L80 85 L85 75 L90 85 L95 75 L100 85"
+            fill="url(#collarGrad)" stroke="#6B7280" strokeWidth="2" />
+        <path d="M25 80 C25 50 30 20 60 20 C90 20 95 50 95 80 C95 95 85 105 60 105 C35 105 25 95 25 80Z"
+            fill="url(#bulldogGrad)" stroke="#6B7280" strokeWidth="2" />
+        <path d="M28 35 C20 25 15 30 22 42 Z" fill="#374151" stroke="#6B7280" strokeWidth="1.5" />
+        <path d="M92 35 C100 25 105 30 98 42 Z" fill="#374151" stroke="#6B7280" strokeWidth="1.5" />
+        <g className={animated ? "animate-eye-scan" : ""}>
+            <circle cx="42" cy="55" r="10" fill="#111827" stroke="#4B5563" strokeWidth="2" />
+            <circle cx="42" cy="55" r="5" fill="#06B6D4" className={animated ? "animate-pulse" : ""} />
+            <circle cx="44" cy="53" r="2" fill="white" opacity="0.8" />
+        </g>
+        <path d="M68 50 Q78 55 88 50" fill="none" stroke="#111827" strokeWidth="3" strokeLinecap="round" />
+        <path d="M72 52 Q78 58 84 52" fill="none" stroke="#06B6D4" strokeWidth="1.5" strokeLinecap="round" className={animated ? "animate-pulse" : ""} />
+        <ellipse cx="60" cy="72" rx="12" ry="8" fill="#111827" stroke="#4B5563" strokeWidth="2" />
+        <ellipse cx="60" cy="70" rx="6" ry="3" fill="#374151" opacity="0.5" />
+        <path d="M45 85 Q60 92 75 85" fill="none" stroke="#9CA3AF" strokeWidth="2" strokeLinecap="round" />
+        <path d="M70 83 Q75 85 78 82" fill="none" stroke="#9CA3AF" strokeWidth="1.5" strokeLinecap="round" />
+        <path d="M50 35 Q60 38 70 35" fill="none" stroke="#4B5563" strokeWidth="1" opacity="0.6" />
+        <path d="M52 40 Q60 42 68 40" fill="none" stroke="#4B5563" strokeWidth="1" opacity="0.4" />
+        {animated && (
+            <>
+                <circle cx="60" cy="60" r="55" fill="none" stroke="#06B6D4" strokeWidth="1" opacity="0.3" className="animate-ping-slow" />
+                <circle cx="60" cy="60" r="48" fill="none" stroke="#3B82F6" strokeWidth="1" opacity="0.2" className="animate-ping-slow" style={{ animationDelay: '0.5s' }} />
+            </>
+        )}
+    </svg>
+);
+
+/* â”€â”€ Floating Particles â”€â”€ */
+const FloatingParticles = () => {
+    const particles = Array.from({ length: 20 }, (_, i) => ({
+        id: i,
+        size: Math.random() * 3 + 1,
+        left: Math.random() * 100,
+        top: Math.random() * 100,
+        duration: Math.random() * 20 + 15,
+        delay: Math.random() * 10,
+        opacity: Math.random() * 0.08 + 0.02,
+    }));
+
+    return (
+        <div className="fixed inset-0 pointer-events-none overflow-hidden z-0">
+            {particles.map((p) => (
+                <div
+                    key={p.id}
+                    className="absolute rounded-full bg-cyan-400 animate-float"
+                    style={{
+                        width: p.size,
+                        height: p.size,
+                        left: `${p.left}%`,
+                        top: `${p.top}%`,
+                        opacity: p.opacity,
+                        animationDuration: `${p.duration}s`,
+                        animationDelay: `${p.delay}s`,
+                        filter: 'blur(1px)',
+                    }}
+                />
+            ))}
+        </div>
+    );
+};
+
+/* â”€â”€ Aurora Background â”€â”€ */
+const AuroraBackground = () => (
+    <div className="fixed inset-0 pointer-events-none z-0 overflow-hidden">
+        <div className="absolute top-[-10%] left-[-10%] w-[600px] h-[600px] bg-cyan-500/8 rounded-full blur-[120px] animate-aurora" />
+        <div className="absolute bottom-[-10%] right-[-10%] w-[500px] h-[500px] bg-blue-600/8 rounded-full blur-[100px] animate-aurora" style={{ animationDelay: '-7s' }} />
+        <div className="absolute top-[40%] left-[60%] w-[300px] h-[300px] bg-purple-500/5 rounded-full blur-[80px] animate-aurora" style={{ animationDelay: '-14s' }} />
+        <div className="absolute inset-0 noise-bg" />
+    </div>
+);
+
+/* â”€â”€ Thinking Indicator â”€â”€ */
+const ThinkingIndicator = () => (
+    <div className="flex items-start gap-4 max-w-3xl mx-auto w-full animate-message-in">
+        <div className="flex-shrink-0 w-9 h-9 rounded-xl bg-gradient-to-br from-gray-800 to-gray-900 border border-gray-700/50 flex items-center justify-center shadow-lg shadow-cyan-500/10">
+            <BulldogLogo className="w-7 h-7" animated />
+        </div>
+        <div className="flex-1">
+            <div className="inline-flex items-center gap-1.5 px-4 py-3 rounded-2xl rounded-tl-sm bg-[#111827]/80 backdrop-blur-sm border border-white/5">
+                <div className="w-1.5 h-1.5 rounded-full bg-cyan-400 animate-thinking" />
+                <div className="w-1.5 h-1.5 rounded-full bg-cyan-400 animate-thinking" style={{ animationDelay: '0.2s' }} />
+                <div className="w-1.5 h-1.5 rounded-full bg-cyan-400 animate-thinking" style={{ animationDelay: '0.4s' }} />
+            </div>
+            <p className="mt-1.5 text-[11px] text-gray-600 font-medium">Oi is thinking...</p>
+        </div>
+    </div>
+);
+
+/* â”€â”€ Message Bubble â”€â”€ */
+const MessageBubble = ({ message, index }) => {
+    const isUser = message.role === 'user';
+    const [visible, setVisible] = useState(false);
+
+    useEffect(() => {
+        const timer = setTimeout(() => setVisible(true), index * 80);
+        return () => clearTimeout(timer);
+    }, [index]);
+
+    return (
+        <div className={`flex items-start gap-3.5 max-w-3xl mx-auto w-full transition-all duration-500 ${visible ? 'opacity-100 translate-y-0' : 'opacity-0 translate-y-3'}`}>
+            {!isUser && (
+                <div className="flex-shrink-0 w-9 h-9 rounded-xl bg-gradient-to-br from-gray-800 to-gray-900 border border-gray-700/50 flex items-center justify-center shadow-lg shadow-cyan-500/10">
+                    <BulldogLogo className="w-7 h-7" />
+                </div>
+            )}
+
+            <div className={`flex-1 ${isUser ? 'ml-auto' : ''}`}>
+                <div className={`inline-block max-w-full p-4 rounded-2xl border ${isUser
+                    ? 'bg-[#1a1a1a] text-gray-100 rounded-tr-sm border-white/[0.06] ml-auto'
+                    : 'bg-[#111111]/70 backdrop-blur-md text-gray-200 rounded-tl-sm border-white/[0.04]'
+                    }`}>
+                    {isUser ? (
+                        <p className="text-sm leading-relaxed whitespace-pre-wrap">{message.content}</p>
+                    ) : (
+                        <ReactMarkdown
+                            components={{
+                                p: ({ children }) => <p className='mb-3 last:mb-0 leading-relaxed text-sm'>{children}</p>,
+                                ul: ({ children }) => <ul className='mb-3 list-disc pl-5 space-y-1 text-sm'>{children}</ul>,
+                                ol: ({ children }) => <ol className='mb-3 list-decimal pl-5 space-y-1 text-sm'>{children}</ol>,
+                                li: ({ children }) => <li className='text-gray-300'>{children}</li>,
+                                code: ({ inline, children }) => inline
+                                    ? <code className='rounded-md bg-white/[0.08] px-1.5 py-0.5 text-xs font-mono text-cyan-300 border border-white/[0.06]'>{children}</code>
+                                    : <code className='text-xs font-mono'>{children}</code>,
+                                pre: ({ children }) => (
+                                    <pre className='mb-3 overflow-x-auto rounded-xl bg-black/40 border border-white/[0.06] p-4 text-xs font-mono text-gray-300 shadow-inner'>
+                                        {children}
+                                    </pre>
+                                ),
+                                h1: ({ children }) => <h1 className='text-lg font-bold mb-2 text-white'>{children}</h1>,
+                                h2: ({ children }) => <h2 className='text-base font-bold mb-2 text-gray-100'>{children}</h2>,
+                                h3: ({ children }) => <h3 className='text-sm font-bold mb-2 text-gray-200'>{children}</h3>,
+                                blockquote: ({ children }) => <blockquote className='border-l-2 border-cyan-500/50 pl-3 my-3 text-gray-400 italic'>{children}</blockquote>,
+                                a: ({ href, children }) => <a href={href} target="_blank" rel="noopener noreferrer" className='text-cyan-400 hover:text-cyan-300 underline underline-offset-2'>{children}</a>,
+                                hr: () => <hr className='my-4 border-white/[0.06]' />,
+                            }}
+                            remarkPlugins={[remarkGfm]}
+                        >
+                            {message.content}
+                        </ReactMarkdown>
+                    )}
+                </div>
+                <div className={`mt-1 text-[11px] text-gray-600 ${isUser ? 'text-right pr-1' : 'text-left pl-1'}`}>
+                    {isUser ? 'You' : 'Oi'}
+                </div>
+            </div>
+
+            {isUser && (
+                <div className="flex-shrink-0 w-9 h-9 rounded-full bg-gradient-to-br from-blue-600 to-cyan-600 flex items-center justify-center text-white font-bold text-xs shadow-lg shadow-blue-500/20">
+                    Y
+                </div>
+            )}
+        </div>
+    );
+};
+
+/* â”€â”€ Input Area â”€â”€ */
+const InputArea = ({ value, onChange, onSubmit, disabled }) => {
+    const textareaRef = useRef(null);
+
+    const handleKeyDown = (e) => {
+        if (e.key === 'Enter' && !e.shiftKey) {
+            e.preventDefault();
+            onSubmit(e);
+        }
+    };
+
+    useEffect(() => {
+        if (textareaRef.current) {
+            textareaRef.current.style.height = 'auto';
+            textareaRef.current.style.height = Math.min(textareaRef.current.scrollHeight, 128) + 'px';
+        }
+    }, [value]);
+
+    return (
+        <div className="sticky bottom-0 z-30 bg-[#0a0a0a]/80 backdrop-blur-2xl border-t border-white/[0.04] px-4 py-4">
+            <div className="max-w-3xl mx-auto">
+                <div className="relative group">
+                    <div className="absolute -inset-[1px] bg-gradient-to-r from-cyan-500/20 via-blue-500/20 to-cyan-500/20 rounded-2xl blur opacity-0 group-focus-within:opacity-100 transition-opacity duration-500" />
+
+                    <div className="relative bg-[#111111] rounded-2xl border border-white/[0.06] group-focus-within:border-cyan-500/30 transition-all duration-300 shadow-2xl shadow-black/50">
+                        <div className="flex items-end gap-2 p-3">
+                            <button type="button" className="p-2 rounded-xl hover:bg-white/[0.04] text-gray-500 hover:text-gray-300 transition-colors shrink-0">
+                                <IconPaperclip className="w-5 h-5" />
+                            </button>
+
+                            <textarea
+                                ref={textareaRef}
+                                value={value}
+                                onChange={(e) => onChange(e.target.value)}
+                                onKeyDown={handleKeyDown}
+                                placeholder="Ask Oi anything..."
+                                rows={1}
+                                className="flex-1 bg-transparent text-sm text-gray-200 placeholder:text-gray-600 resize-none outline-none py-2.5 max-h-32 custom-scrollbar"
+                                disabled={disabled}
+                            />
+
+                            <div className="flex items-center gap-1 shrink-0">
+                                <button type="button" className="p-2 rounded-xl hover:bg-white/[0.04] text-gray-500 hover:text-gray-300 transition-colors">
+                                    <IconMic className="w-5 h-5" />
+                                </button>
+                                <button
+                                    type="button"
+                                    onClick={onSubmit}
+                                    disabled={!value.trim() || disabled}
+                                    className={`p-2.5 rounded-xl transition-all duration-200 ${value.trim() && !disabled
+                                        ? 'bg-gradient-to-r from-blue-600 to-cyan-600 text-white shadow-lg shadow-blue-500/25 hover:shadow-blue-500/40 hover:scale-105 active:scale-95'
+                                        : 'bg-white/[0.04] text-gray-600 cursor-not-allowed'
+                                        }`}
+                                >
+                                    <IconArrowRight className="w-4 h-4" />
+                                </button>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <p className="text-center text-[11px] text-gray-700 mt-2.5 font-medium">
+                    Oi can make mistakes. Consider checking important information. Â· Shift + Enter for new line
+                </p>
+            </div>
+        </div>
+    );
+};
+
+/* â”€â”€ Empty State â”€â”€ */
+const EmptyState = ({ onPromptClick }) => {
+    const [visible, setVisible] = useState(false);
+
+    useEffect(() => {
+        const timer = setTimeout(() => setVisible(true), 50);
+        return () => clearTimeout(timer);
+    }, []);
+
+    return (
+        <div className={`flex-1 flex flex-col items-center justify-center px-4 py-12 transition-all duration-700 ${visible ? 'opacity-100 translate-y-0' : 'opacity-0 translate-y-6'}`}>
+            <div className="relative mb-10">
+                <div className="absolute -inset-10 bg-gradient-to-r from-cyan-500/15 to-blue-500/15 rounded-full blur-3xl animate-pulse-glow" />
+                <div className="relative w-20 h-20 rounded-2xl bg-gradient-to-br from-gray-800 to-gray-900 border border-gray-700/50 flex items-center justify-center shadow-2xl shadow-cyan-500/15">
+                    <BulldogLogo className="w-14 h-14" animated />
+                </div>
+            </div>
+
+            <h2 className="text-4xl font-bold text-white mb-3 tracking-tight">
+                Oi, mate.
+            </h2>
+            <p className="text-base text-gray-500 mb-12 text-center max-w-md leading-relaxed">
+                What are we looking for today? Ask me anything â€” I don't pull punches.
+            </p>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 w-full max-w-2xl">
+                {SUGGESTED_PROMPTS.map((prompt, index) => (
+                    <button
+                        key={index}
+                        onClick={() => onPromptClick(prompt.text)}
+                        className={`flex items-center gap-3 p-4 rounded-2xl bg-[#111111]/60 border border-white/[0.04] hover:border-cyan-500/20 hover:bg-[#161616] transition-all duration-300 group text-left ${visible ? 'opacity-100 translate-y-0' : 'opacity-0 translate-y-4'}`}
+                        style={{ transitionDelay: `${index * 60 + 150}ms` }}
+                    >
+                        <div className={`w-9 h-9 rounded-xl ${prompt.bg} flex items-center justify-center shrink-0 group-hover:scale-110 transition-transform duration-200`}>
+                            <prompt.icon className={`w-4 h-4 ${prompt.color}`} />
+                        </div>
+                        <span className="text-sm text-gray-400 group-hover:text-gray-200 transition-colors leading-snug">
+                            {prompt.text}
+                        </span>
+                        <IconChevronRight className="w-4 h-4 text-gray-600 group-hover:text-cyan-400 ml-auto shrink-0 opacity-0 group-hover:opacity-100 transition-all -translate-x-1 group-hover:translate-x-0" />
+                    </button>
+                ))}
+            </div>
+        </div>
+    );
+};
+
+/* â”€â”€ Sidebar â”€â”€ */
+const Sidebar = ({ isOpen, setIsOpen, chats, currentChatId, onNewChat, onOpenChat, onDeleteChat }) => {
+    const [hoveredChat, setHoveredChat] = useState(null);
+
+    return (
+        <>
+            {/* Mobile Overlay */}
+            {isOpen && (
+                <div
+                    className="fixed inset-0 bg-black/60 backdrop-blur-sm z-40 md:hidden"
+                    onClick={() => setIsOpen(false)}
+                />
+            )}
+
+            <aside className={`fixed top-0 left-0 z-50 h-full w-[280px] bg-[#0a0a0a]/95 backdrop-blur-xl border-r border-white/[0.04] flex flex-col transition-transform duration-300 ease-out ${isOpen ? 'translate-x-0' : '-translate-x-full'} md:translate-x-0`}>
+                {/* Logo */}
+                <div className="p-5 border-b border-white/[0.04] flex  items-center justify-between ">
+                    <div className="flex items-center gap-3">
+                        <div className="relative">
+                            <div className="absolute inset-0 bg-cyan-500/20 rounded-xl blur-md" />
+                            <div className="relative w-10 h-10 rounded-xl bg-gradient-to-br from-gray-800 to-gray-900 border border-gray-700/50 flex items-center justify-center shadow-lg shadow-cyan-500/10">
+                                <BulldogLogo className="w-7 h-7" />
+                            </div>
+                        </div>
+                        <div>
+                            <h1 className="text-lg font-bold text-white tracking-tight">Oi</h1>
+                            <p className="text-[11px] text-gray-500 font-medium tracking-wide uppercase">AI Search</p>
+                        </div>
+                    </div>
+                    <button className="cursor-ew-resize" onClick={() => {
+                        if (isOpen) setIsOpen(false)
+                        else setIsOpen(true);
+                    }}>
+                        <IconSidebar />
+                    </button>
+                </div>
+
+                {/* New Chat */}
+                <div className="p-4">
+                    <button
+                        onClick={onNewChat}
+                        className="w-full flex items-center justify-center gap-2 bg-gradient-to-r from-blue-600 to-cyan-600 hover:from-blue-500 hover:to-cyan-500 text-white font-semibold py-3 px-4 rounded-xl transition-all duration-200 shadow-lg shadow-blue-500/15 hover:shadow-blue-500/25 hover:scale-[1.02] active:scale-[0.98] text-sm"
+                    >
+                        <IconPlus className="w-4 h-4" />
+                        <span>New Chat</span>
+                    </button>
+                </div>
+
+                {/* Chat List */}
+                <div className="flex-1 overflow-y-auto px-3 pb-4 space-y-0.5 custom-scrollbar">
+                    <div className="px-3 py-2.5 text-[11px] font-bold text-gray-600 uppercase tracking-widest">
+                        Recent Chats
+                    </div>
+
+                    {Object.values(chats).sort((a, b) => new Date(b.lastUpdated) - new Date(a.lastUpdated)).map((chat) => (
+                        <div
+                            key={chat.id}
+                            className="relative group"
+                            onMouseEnter={() => setHoveredChat(chat.id)}
+                            onMouseLeave={() => setHoveredChat(null)}
+                        >
+                            <button
+                                onClick={() => onOpenChat(chat.id)}
+                                className={`w-full flex items-center gap-3 p-3 rounded-xl text-left transition-all duration-200 ${currentChatId === chat.id
+                                    ? 'bg-white/[0.05] border border-white/[0.08] shadow-lg shadow-black/20'
+                                    : 'hover:bg-white/[0.03] border border-transparent'
+                                    }`}
+                            >
+                                <IconMessage className={`w-4 h-4 mt-0.5 shrink-0 transition-colors ${currentChatId === chat.id ? 'text-cyan-400' : 'text-gray-600 group-hover:text-gray-400'}`} />
+
+                                <div className="flex-1 min-w-0">
+                                    <p className={`text-sm font-medium truncate transition-colors ${currentChatId === chat.id ? 'text-gray-200' : 'text-gray-400 group-hover:text-gray-300'}`}>
+                                        {chat.title}
+                                    </p>
+                                    <p className="text-[11px] text-gray-600 mt-0.5">
+                                        {new Date(chat.lastUpdated).toLocaleDateString('en-US', { month: 'short', day: 'numeric' })}
+                                    </p>
+                                </div>
+
+                                {currentChatId === chat.id && (
+                                    <div className="w-1.5 h-1.5 rounded-full bg-cyan-400 shrink-0 animate-pulse" />
+                                )}
+                            </button>
+
+                            {/* Delete button on hover */}
+                            {hoveredChat === chat.id && (
+                                <button
+                                    onClick={(e) => {
+                                        e.stopPropagation();
+                                        onDeleteChat(chat.id);
+                                    }}
+                                    className="absolute right-2 top-1/2 -translate-y-1/2 p-1.5 rounded-lg hover:bg-red-500/10 text-gray-600 hover:text-red-400 transition-all opacity-0 group-hover:opacity-100"
+                                >
+                                    <IconTrash className="w-3.5 h-3.5" />
+                                </button>
+                            )}
+                        </div>
+                    ))}
+
+
+                    {Object.keys(chats).length === 0 && (
+                        <div className="px-3 py-8 text-center">
+                            <p className="text-xs text-gray-600">No chats yet</p>
+                            <p className="text-[11px] text-gray-700 mt-1">Start a new conversation</p>
+                        </div>
+                    )}
+                </div>
+
+                {/* Bottom Status */}
+                <div className="p-4 border-t border-white/[0.04]">
+                    <div className="flex items-center gap-3 px-3 py-2.5 rounded-xl bg-white/[0.03] border border-white/[0.04]">
+                        <BulldogLogo className="w-7 h-7" />
+                        <div className="flex-1">
+                            <p className="text-xs font-medium text-gray-400">Oi Assistant</p>
+                            <div className="flex items-center gap-1.5 mt-0.5">
+                                <div className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse" />
+                                <p className="text-[10px] text-gray-600">Online Â· v2.4.0</p>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </aside>
+        </>
+    );
+};
+
+/* â”€â”€ Main Dashboard â”€â”€ */
+const Dashboard = () => {
+    const chat = useChat();
+    const [inputValue, setInputValue] = useState('');
+    const [isSidebarOpen, setIsSidebarOpen] = useState(false);
+    const [activeChat, setActiveChat] = useState(null);
+    const [isThinking, setIsThinking] = useState(false);
+    const chats = useSelector((state) => state.chat.chats);
+    const currentChatId = useSelector((state) => state.chat.currentChatId);
+    const isLoading = useSelector((state) => state.chat.isLoading);
+    const messagesEndRef = useRef(null);
+
+    const scrollToBottom = () => {
+        messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' });
+    };
+
+    useEffect(() => {
+        chat.initializeSocketConnection();
+        chat.handleGetChats();
+    }, []);
+
+    useEffect(() => {
+        if (currentChatId && activeChat === null) {
+            setActiveChat(currentChatId);
+        }
+    }, [currentChatId]);
+
+    useEffect(() => {
+        scrollToBottom();
+    }, [chats, activeChat, isLoading]);
+
+    const handleNewChat = () => {
+        setActiveChat(null);
+        setInputValue('');
+        setIsSidebarOpen(false);
+    };
+
+    const handlePromptClick = (promptText) => {
+        setInputValue(promptText);
+        setTimeout(() => {
+            const chatIdToUse = activeChat || null;
+            chat.handleSendMessage({ message: promptText, chatId: chatIdToUse });
+        }, 100);
+    };
+
+    const openChat = (chatId) => {
+        setActiveChat(chatId);
+        setIsSidebarOpen(false);
+        chat.handleOpenChat(chatId, chats);
+    };
+
+    const handleDeleteChat = async (chatId) => {
+        // You can wire this to your deleteChat API
+        // await deleteChat(chatId);
+        if (activeChat === chatId) {
+            setActiveChat(null);
+        }
+    };
+
+    const handleSubmitMessage = (e) => {
+        e.preventDefault();
+        if (!inputValue.trim() || isLoading) return;
+
+        const chatIdToUse = activeChat || null;
+        chat.handleSendMessage({ message: inputValue.trim(), chatId: chatIdToUse });
+        setInputValue('');
+    };
+
+    return (
+        <div className="min-h-screen bg-void text-gray-100 font-sans antialiased selection:bg-cyan-500/30 selection:text-cyan-200 overflow-hidden">
+            <AuroraBackground />
+            {/* <FloatingParticles /> */}
+
+            <Sidebar
+                isOpen={isSidebarOpen}
+                setIsOpen={setIsSidebarOpen}
+                chats={chats}
+                currentChatId={currentChatId}
+                onNewChat={handleNewChat}
+                onOpenChat={openChat}
+                onDeleteChat={handleDeleteChat}
+            />
+
+            <main className="md:ml-[280px] min-h-screen flex flex-col relative z-10">
+                {/* Header */}
+                <header className="sticky top-0 z-30 bg-[#0a0a0a]/70 backdrop-blur-2xl border-b border-white/[0.04] px-4 py-3">
+                    <div className="flex items-center justify-between max-w-3xl mx-auto">
+                        <div className="flex items-center gap-3">
+                            <button
+                                onClick={() => setIsSidebarOpen(true)}
+                                className="md:hidden p-2 -ml-2 rounded-xl hover:bg-white/[0.04] text-gray-400 transition-colors"
+                            >
+                                <IconMenu className="w-5 h-5" />
+                            </button>
+
+                            {activeChat ? (
+                                <div className="flex items-center gap-2.5">
+                                    <div className="w-2 h-2 rounded-full bg-cyan-400 animate-pulse" />
+                                    <span className="text-sm font-medium text-gray-300 truncate max-w-[200px] sm:max-w-md">
+                                        {chats[activeChat]?.title || 'New Chat'}
+                                    </span>
+                                </div>
+                            ) : (
+                                <span className="text-sm font-medium text-gray-500">New Conversation</span>
+                            )}
+                        </div>
+
+                        <div className="flex items-center gap-2">
+                            <div className="hidden sm:flex items-center gap-2 px-3 py-1.5 rounded-full bg-white/[0.03] border border-white/[0.04] text-[11px] text-gray-500 font-medium">
+                                <div className="w-1.5 h-1.5 rounded-full bg-emerald-500" />
+                                Online
+                            </div>
+                        </div>
+                    </div>
+                </header>
+
+                {/* Messages Area */}
+                <div className="flex-1 overflow-y-auto custom-scrollbar">
+                    <div className="max-w-3xl mx-auto px-4 py-8 space-y-6 min-h-[calc(100vh-180px)]">
+                        {activeChat === null ? (
+                            <EmptyState onPromptClick={handlePromptClick} />
+                        ) : (
+                            <>
+                                {chats[activeChat]?.messages?.length > 0 ? (
+                                    chats[activeChat].messages.map((message, index) => (
+                                        <MessageBubble key={`${activeChat}-${index}`} message={message} index={index} />
+                                    ))
+                                ) : (
+                                    <div className="flex-1 flex items-center justify-center h-full">
+                                        <div className="text-center">
+                                            <div className="w-16 h-16 rounded-2xl bg-white/[0.03] border border-white/[0.06] flex items-center justify-center mx-auto mb-4">
+                                                <IconMessage className="w-8 h-8 text-gray-700" />
+                                            </div>
+                                            <p className="text-sm text-gray-500">No messages yet. Start the conversation!</p>
+                                        </div>
+                                    </div>
+                                )}
+                                {isLoading && <ThinkingIndicator />}
+                                <div ref={messagesEndRef} />
+                            </>
+                        )}
+                    </div>
+                </div>
+
+                <InputArea
+                    value={inputValue}
+                    onChange={setInputValue}
+                    onSubmit={handleSubmitMessage}
+                    disabled={isLoading}
+                />
+            </main>
+        </div>
+    );
+};
+
+export default Dashboard;
+
+===== Frontend\src\features\chat\services\chat.api.js =====
+import axios from "axios"
+
+const api = axios.create({
+    baseURL: "http://localhost:3000",
+    withCredentials: true,
+})
+
+export const sendMessage = async ({ message, chatId }) => {
+    const res = await api.post('/api/chats/message', { message, chat: chatId })
+    return res.data
+}
+
+export const getChats = async () => {
+    const res = await api.get('/api/chats')
+    return res.data
+}
+
+export const getMessages = async (chatId) => {
+    const res = await api.get(`/api/chats/${chatId}/messages`)
+    return res.data
+}
+
+export const deleteChat = async (chatId) => {
+    const res = await api.delete(`/api/chats/delete/${chatId}`)
+    return res.data
+}
+
+===== Frontend\src\features\chat\services\chat.socket.js =====
+import { io } from "socket.io-client"
+
+
+export const initializeSocketConnection = () => {
+
+    const socket = io("http://localhost:3000", {
+        withCredentials: true
+    })
+
+    socket.on("connect", () => {
+        console.log("Connected to socket IO server")
+    })
+
+    return socket
+}
+
+===== Frontend\src\lib\api.js =====
+import axios from "axios";
+
+export const API_URL = import.meta.env.VITE_API_URL ?? "";
+
+export const api = axios.create({
+    baseURL: API_URL,
+    withCredentials: true,
+});
+
+let unauthorizedHandler = null;
+
+/** Registered from the app shell so the axios layer can clear auth state. */
+export function setUnauthorizedHandler(handler) {
+    unauthorizedHandler = handler;
+}
+
+const AUTH_PROBES = ["/auth/get-me", "/auth/login", "/auth/register"];
+
+api.interceptors.response.use(
+    (response) => response,
+    (error) => {
+        const status = error.response?.status;
+        const url = error.config?.url ?? "";
+        const isProbe = AUTH_PROBES.some((path) => url.includes(path));
+
+        if (status === 401 && !isProbe) {
+            unauthorizedHandler?.();
+        }
+
+        return Promise.reject(error);
+    }
+);
+
+/** Extracts a human readable message from an axios/fetch error. */
+export function getErrorMessage(error, fallback = "Something went wrong. Please try again.") {
+    return (
+        error?.response?.data?.message ||
+        error?.response?.data?.errors?.[0]?.msg ||
+        error?.data?.message ||
+        error?.message ||
+        fallback
+    );
+}
+
+export default api;
+
+
+===== Frontend\src\lib\cn.js =====
+import { clsx } from "clsx";
+import { twMerge } from "tailwind-merge";
+
+/** Conditional class names with Tailwind conflict resolution. */
+export function cn(...inputs) {
+    return twMerge(clsx(inputs));
+}
+
+export default cn;
+
+
+===== Frontend\src\lib\gsap.js =====
+import { gsap } from "gsap";
+import { useGSAP } from "@gsap/react";
+
+gsap.registerPlugin(useGSAP);
+
+export { gsap, useGSAP };
+
+export const EASE = {
+    out: "power3.out",
+    inOut: "power2.inOut",
+};
+
+export const DURATION = {
+    fast: 0.25,
+    base: 0.4,
+    slow: 0.6,
+};
+
+/**
+ * Runs `build` only when the user has not requested reduced motion.
+ * Returns a cleanup function that reverts the matchMedia context.
+ */
+export function motionOK(build) {
+    const media = gsap.matchMedia();
+    media.add("(prefers-reduced-motion: no-preference)", build);
+    return () => media.revert();
+}
+
+
+===== Frontend\src\lib\socket.js =====
+import { io } from "socket.io-client";
+
+const SOCKET_URL = import.meta.env.VITE_SOCKET_URL ?? undefined;
+
+let socket = null;
+
+/** Creates (or reuses) the authenticated Socket.IO connection. */
+export function initializeSocketConnection() {
+    if (socket) return socket;
+
+    socket = io(SOCKET_URL, {
+        withCredentials: true,
+        autoConnect: true,
+        reconnectionAttempts: 5,
+    });
+
+    socket.on("connect", () => {
+        console.info("[Oi] socket connected", socket.id);
+    });
+
+    socket.on("connect_error", (error) => {
+        console.warn("[Oi] socket connection error:", error.message);
+    });
+
+    return socket;
+}
+
+export function getSocket() {
+    return socket;
+}
+
+export function disconnectSocket() {
+    if (!socket) return;
+    socket.disconnect();
+    socket = null;
+}
+
+
+===== Frontend\src\main.jsx =====
+import { createRoot } from 'react-dom/client'
+import './app/index.css'
+import App from './app/App.jsx'
+import { store } from './app/app.store.js'
+import { Provider } from 'react-redux'
+
+createRoot(document.getElementById('root')).render(
+    <Provider store={store}>
+      <App />
+    </Provider>
+)
+
+
+===== Frontend\src\styles\animations.css =====
+/* Global styles, design-system utilities and syntax highlighting.
+   Motion is handled by GSAP (see src/lib/gsap.js). */
+
+html {
+  scroll-behavior: smooth;
+}
+
+body {
+  background-color: var(--bg-void);
+  color: var(--text-primary);
+  font-family: var(--font-sans);
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
+
+::selection {
+  background: rgba(0, 229, 255, 0.2);
+  color: #ffffff;
+}
+
+/* â”€â”€ Surfaces â”€â”€ */
+.glass {
+  background-color: color-mix(in srgb, var(--bg-elevated) 70%, transparent);
+  backdrop-filter: blur(20px);
+}
+
+.noise-bg {
+  background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 256 256' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.8' numOctaves='4' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)' opacity='0.025'/%3E%3C/svg%3E");
+}
+
+.text-gradient {
+  background-image: linear-gradient(90deg, #ffffff, #d4d4d8 60%, #a1a1aa);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+}
+
+/* â”€â”€ Scrollbars â”€â”€ */
+.custom-scrollbar::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+.custom-scrollbar::-webkit-scrollbar-track {
+  background: transparent;
+}
+.custom-scrollbar::-webkit-scrollbar-thumb {
+  background: #27272a;
+  border-radius: 10px;
+}
+.custom-scrollbar::-webkit-scrollbar-thumb:hover {
+  background: #3f3f46;
+}
+
+/* â”€â”€ Streaming caret â”€â”€ */
+.streaming-caret {
+  display: inline-block;
+  width: 2px;
+  height: 1em;
+  margin-left: 2px;
+  vertical-align: text-bottom;
+  background-color: var(--accent-cyan);
+}
+
+/* â”€â”€ Markdown / syntax highlighting (rehype-highlight) â”€â”€ */
+.markdown-body {
+  font-size: 0.9375rem;
+  line-height: 1.7;
+  color: var(--text-secondary);
+}
+.markdown-body > * + * {
+  margin-top: 0.75rem;
+}
+.markdown-body h1,
+.markdown-body h2,
+.markdown-body h3 {
+  color: var(--text-primary);
+  font-weight: 600;
+  letter-spacing: -0.01em;
+  margin-top: 1.25rem;
+}
+.markdown-body h1 { font-size: 1.25rem; }
+.markdown-body h2 { font-size: 1.1rem; }
+.markdown-body h3 { font-size: 1rem; }
+.markdown-body ul { list-style: disc; padding-left: 1.25rem; }
+.markdown-body ol { list-style: decimal; padding-left: 1.25rem; }
+.markdown-body li { margin-top: 0.25rem; }
+.markdown-body a {
+  color: var(--accent-cyan);
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+.markdown-body blockquote {
+  border-left: 2px solid rgba(0, 229, 255, 0.5);
+  padding-left: 0.75rem;
+  color: var(--text-secondary);
+  font-style: italic;
+}
+.markdown-body table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.875rem;
+}
+.markdown-body th,
+.markdown-body td {
+  border: 1px solid var(--border-subtle);
+  padding: 0.5rem 0.75rem;
+  text-align: left;
+}
+.markdown-body :not(pre) > code {
+  font-family: var(--font-mono);
+  font-size: 0.8125rem;
+  background: rgba(255, 255, 255, 0.08);
+  border: 1px solid var(--border-subtle);
+  border-radius: 6px;
+  padding: 0.1rem 0.35rem;
+  color: #a5f3fc;
+}
+.markdown-body pre {
+  font-family: var(--font-mono);
+  font-size: 0.8125rem;
+  line-height: 1.6;
+  overflow-x: auto;
+}
+
+/* highlight.js tokens (dark) */
+.hljs-comment,
+.hljs-quote { color: #71717a; font-style: italic; }
+.hljs-keyword,
+.hljs-selector-tag,
+.hljs-literal,
+.hljs-type { color: #c084fc; }
+.hljs-number,
+.hljs-symbol,
+.hljs-attr { color: #fbbf24; }
+.hljs-string,
+.hljs-doctag,
+.hljs-regexp { color: #34d399; }
+.hljs-title,
+.hljs-section,
+.hljs-name { color: #60a5fa; }
+.hljs-attribute,
+.hljs-variable,
+.hljs-template-variable { color: #a5f3fc; }
+.hljs-built_in,
+.hljs-class .hljs-title { color: #f472b6; }
+.hljs-meta { color: #94a3b8; }
+.hljs-deletion { color: #f87171; }
+.hljs-addition { color: #34d399; }
+
+/* Respect reduced motion for any leftover CSS transition */
+@media (prefers-reduced-motion: reduce) {
+  html {
+    scroll-behavior: auto;
+  }
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.001ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.001ms !important;
+  }
+}
+
+
+===== Frontend\src\styles\tokens.css =====
+:root {
+  --bg-void: #030303;
+  --bg-surface: #0a0a0a;
+  --bg-elevated: #111111;
+  --bg-hover: rgba(255, 255, 255, 0.04);
+  --border-subtle: rgba(255, 255, 255, 0.06);
+  --border-strong: rgba(255, 255, 255, 0.12);
+  --accent-cyan: #00e5ff;
+  --accent-blue: #3b82f6;
+  --accent-emerald: #10b981;
+  --accent-danger: #ef4444;
+  --text-primary: #f4f4f5;
+  --text-secondary: #a1a1aa;
+  --text-muted: #71717a;
+  --radius-sm: 8px;
+  --radius-md: 12px;
+  --radius-lg: 16px;
+  --radius-xl: 20px;
+  --shadow-glow: 0 0 40px rgba(0, 229, 255, 0.12);
+  --shadow-card: 0 20px 60px rgba(0, 0, 0, 0.5);
+}
+
+@theme inline {
+  --color-void: var(--bg-void);
+  --color-surface: var(--bg-surface);
+  --color-elevated: var(--bg-elevated);
+  --color-hover: var(--bg-hover);
+  --color-subtle: var(--border-subtle);
+  --color-strong: var(--border-strong);
+  --color-primary: var(--text-primary);
+  --color-secondary: var(--text-secondary);
+  --color-muted: var(--text-muted);
+  --color-accent: var(--accent-cyan);
+  --color-accent-blue: var(--accent-blue);
+  --color-accent-emerald: var(--accent-emerald);
+  --color-danger: var(--accent-danger);
+
+  --radius-sm: 8px;
+  --radius-md: 12px;
+  --radius-lg: 16px;
+  --radius-xl: 20px;
+
+  --shadow-glow: 0 0 40px rgba(0, 229, 255, 0.12);
+  --shadow-card: 0 20px 60px rgba(0, 0, 0, 0.5);
+
+  --font-sans: "Inter", ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
+}
+
+
+
+===== Frontend\vite.config.js =====
+import { defineConfig } from 'vite'
+import react from '@vitejs/plugin-react'
+import tailwindcss from '@tailwindcss/vite'
+
+// https://vite.dev/config/
+export default defineConfig({
+  plugins: [react(), tailwindcss()],
+})
+
+
