@@ -30,7 +30,7 @@ const CodeBlock = ({ language, className, children }) => {
                 <button
                     type="button"
                     onClick={handleCopy}
-                    className="inline-flex items-center gap-1 rounded-md px-2 py-1 text-[11px] text-muted transition-colors hover:bg-hover hover:text-primary focus-visible:ring-2 focus-visible:ring-cyan-400/60 focus-visible:outline-none"
+                    className="inline-flex items-center gap-1 rounded-md px-2 py-1 text-[11px] text-muted transition-colors hover:bg-hover hover:text-primary focus-visible:ring-2 focus-visible:ring-cyan-400/60 focus-visible:outline-none cursor-pointer"
                 >
                     <Copy className="h-3 w-3" aria-hidden="true" />
                     Copy
@@ -45,7 +45,8 @@ const CodeBlock = ({ language, className, children }) => {
     );
 };
 
-const COMPONENTS = {
+// COMPONENTS defined outside component to avoid recreation on every render
+const MARKDOWN_COMPONENTS = {
     code({ className, children }) {
         const isInline = !className && !String(children).includes("\n");
         if (isInline) {
@@ -69,7 +70,7 @@ const COMPONENTS = {
         return (
             <a
                 href={href}
-                className="text-cyan-300 underline decoration-cyan-400/50 underline-offset-2 transition-colors hover:text-cyan-200"
+                className="text-cyan-300 underline decoration-cyan-400/50 underline-offset-2 transition-colors hover:text-cyan-200 cursor-pointer"
                 {...(isExternal ? { target: "_blank", rel: "noopener noreferrer" } : {})}
             >
                 {children}
@@ -112,7 +113,7 @@ const MarkdownRenderer = ({ content = "", className }) => (
         <ReactMarkdown
             remarkPlugins={[remarkGfm]}
             rehypePlugins={[rehypeHighlight]}
-            components={COMPONENTS}
+            components={MARKDOWN_COMPONENTS}
         >
             {content}
         </ReactMarkdown>

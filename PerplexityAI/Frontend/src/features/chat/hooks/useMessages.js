@@ -1,9 +1,17 @@
 import { useCallback } from "react";
-import { useDispatch, useStore } from "react-redux";
+import { useDispatch, useSelector } from "react-redux";
+import { useNavigate, useParams } from "react-router";
 import { toast } from "sonner";
 import api, { getErrorMessage } from "../../../lib/api";
 import { isTempId } from "../../../lib/id";
-import { setError, setLoading, setMessages, createNewChat } from "../chat.slice";
+import {
+    createNewChat,
+    deleteChat as deleteChatAction,
+    setCurrentChatId,
+    setError,
+    setLoading,
+    setMessages,
+} from "../chat.slice";
 
 /** Maps an API message document onto the client message shape. */
 function normalizeMessage(message) {
@@ -21,15 +29,18 @@ function normalizeMessage(message) {
 /** Loads a chat's messages, caching them in the slice so re-opens are instant. */
 export function useMessages() {
     const dispatch = useDispatch();
-    const store = useStore();
+    const navigate = useNavigate();
+    const { chatId: routeChatId } = useParams();
+    const chats = useSelector((state) => state.chat.chats);
+    const currentChatId = useSelector((state) => state.chat.currentChatId);
+    const streamingChatId = useSelector((state) => state.chat.streamingChatId);
 
     const getMessages = useCallback(
         async (chatId, { force = false, page = 1, limit = 100 } = {}) => {
             if (!chatId || isTempId(chatId)) return [];
 
-            const chatState = store.getState().chat;
-            const cached = chatState.chats[chatId];
-            if (chatState.streamingChatId === chatId) return cached?.messages ?? [];
+            const cached = chats[chatId];
+            if (streamingChatId === chatId) return cached?.messages ?? [];
             if (!force && cached?.loaded) return cached.messages;
 
             // Deep links (/chat/:id) can load messages before the list arrives.
@@ -44,6 +55,15 @@ export function useMessages() {
                 dispatch(setMessages({ chatId, messages }));
                 return messages;
             } catch (error) {
+                if (error.response?.status === 404) {
+                    dispatch(deleteChatAction(chatId));
+                    if (currentChatId === chatId) dispatch(setCurrentChatId(null));
+                    if (routeChatId === chatId || currentChatId === chatId) {
+                        navigate("/", { replace: true });
+                    }
+                    return [];
+                }
+
                 dispatch(setError(getErrorMessage(error, "Could not load this conversation.")));
                 toast.error(getErrorMessage(error, "Could not load this conversation."));
                 return [];
@@ -51,7 +71,7 @@ export function useMessages() {
                 dispatch(setLoading(false));
             }
         },
-        [dispatch, store]
+        [dispatch, navigate, routeChatId, chats, currentChatId, streamingChatId]
     );
 
     return { getMessages };

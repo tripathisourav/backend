@@ -3,8 +3,9 @@ import { cn } from "../../lib/cn";
 import BulldogLogo from "./BulldogLogo";
 
 /**
- * Left-hand auth panel: grid backdrop, aurora glow, brand block and tag list.
+ * Left-hand auth panel: grid backdrop, subtle static gradients, brand block and tag list.
  * Purely presentational — the auth pages own the form on the right.
+ * No blurred blobs — zero GPU cost.
  */
 const ScanPanel = ({ eyebrow, title, highlight, subtitle, tags = [], className }) => (
     <aside
@@ -13,31 +14,28 @@ const ScanPanel = ({ eyebrow, title, highlight, subtitle, tags = [], className }
             className
         )}
     >
-        {/* grid backdrop */}
+        {/* grid backdrop — CSS only, no mask-image (expensive) */}
         <div
             aria-hidden="true"
-            className="pointer-events-none absolute inset-0 opacity-[0.35]"
+            className="pointer-events-none absolute inset-0 opacity-[0.2]"
             style={{
                 backgroundImage:
-                    "linear-gradient(to right, rgba(255,255,255,0.05) 1px, transparent 1px), linear-gradient(to bottom, rgba(255,255,255,0.05) 1px, transparent 1px)",
-                backgroundSize: "42px 42px",
-                maskImage: "radial-gradient(ellipse at 30% 20%, black 35%, transparent 75%)",
-                WebkitMaskImage: "radial-gradient(ellipse at 30% 20%, black 35%, transparent 75%)",
+                    "linear-gradient(to right, rgba(255,255,255,0.04) 1px, transparent 1px), linear-gradient(to bottom, rgba(255,255,255,0.04) 1px, transparent 1px)",
+                backgroundSize: "48px 48px",
             }}
         />
-        {/* aurora glow */}
+        {/* Static radial gradients instead of blurred blobs */}
         <div
             aria-hidden="true"
-            className="pointer-events-none absolute -left-24 top-1/4 h-[360px] w-[360px] rounded-full bg-cyan-500/15 blur-[110px]"
+            className="pointer-events-none absolute -left-24 top-1/4 h-[360px] w-[360px] rounded-full bg-gradient-to-br from-cyan-500/8 via-transparent to-transparent"
         />
         <div
             aria-hidden="true"
-            className="pointer-events-none absolute -right-24 bottom-0 h-[320px] w-[320px] rounded-full bg-blue-600/15 blur-[110px]"
+            className="pointer-events-none absolute -right-24 bottom-0 h-[320px] w-[320px] rounded-full bg-gradient-to-bl from-blue-600/8 via-transparent to-transparent"
         />
 
         <div className="relative flex items-center gap-3">
             <div className="relative">
-                <div className="absolute inset-0 rounded-xl bg-cyan-400/25 blur-md" aria-hidden="true" />
                 <div className="relative flex h-11 w-11 items-center justify-center rounded-xl border border-strong/60 bg-elevated">
                     <BulldogLogo className="h-8 w-8" />
                 </div>

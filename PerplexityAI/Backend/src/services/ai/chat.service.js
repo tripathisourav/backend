@@ -10,14 +10,32 @@ export async function generateResponse(messages) {
     });
 
     const last = response?.messages?.[response.messages.length - 1];
-    return extractText(last?.content);
+    const text = extractText(last?.content);
+
+    // Extract sources from tool messages in the response
+    let sources = [];
+    for (const msg of response?.messages ?? []) {
+        const type = typeof msg?.getType === "function" ? msg.getType() : msg?.type;
+        if (type === "tool") {
+            const payload = parseToolPayload(extractText(msg?.content));
+            if (payload) sources = mergeSources(sources, toSources(payload));
+        }
+    }
+
+    return { text, sources };
+}
+
+export function isCurrentDateQuestion(message) {
+    return /\b(?:what(?:'s| is) (?:the )?date (?:today|right now)|what is today'?s date|what day is it today|today'?s date|current date)\b/i.test(
+        String(message ?? "")
+    );
 }
 
 /** Yields `{ chunk, metadata }` from the LangChain agent in message mode. */
-export async function* defaultStream(messages) {
+export async function* defaultStream(messages, signal) {
     const stream = await agent.stream(
         { messages: toLangchainMessages(messages) },
-        { streamMode: "messages" }
+        { streamMode: "messages", signal }
     );
 
     for await (const item of stream) {
@@ -71,12 +89,27 @@ export async function streamAnswer({
     streamer = defaultStream,
     signal,
 }) {
+    const latestUserMessage = [...messages].reverse().find((message) => message.role === "user");
+    const isDateQuestion = isCurrentDateQuestion(latestUserMessage?.content);
+
+    if (isDateQuestion) {
+        const date = new Intl.DateTimeFormat("en-US", {
+            weekday: "long",
+            month: "long",
+            day: "numeric",
+            year: "numeric",
+        }).format(new Date());
+        const text = `Today is ${date}.`;
+        emit("token", { content: text });
+        return { text, sources: [] };
+    }
+
     let text = "";
     let sources = [];
     const seenTools = new Set();
 
-    for await (const item of streamer(messages)) {
-        if (signal?.aborted) break;
+    for await (const item of streamer(messages, signal)) {
+        if (signal?.aborted) throw signal.reason ?? new Error("Response generation was cancelled.");
 
         const chunk = item?.chunk ?? item;
         const type = typeof chunk?.getType === "function" ? chunk.getType() : chunk?.type;

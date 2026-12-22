@@ -2,7 +2,7 @@ import "dotenv/config";
 import { ChatGoogleGenerativeAI } from "@langchain/google-genai";
 
 export const ANSWER_MODEL_NAME = "gemini-3.1-flash-lite";
-export const GROQ_MODEL_NAME = "llama-3.3-70b-versatile";
+export const GROQ_MODEL_NAME = "openai/gpt-oss-20b";
 
 export const geminiModel = new ChatGoogleGenerativeAI({
     model: ANSWER_MODEL_NAME,
@@ -18,6 +18,7 @@ export const groqModel = {
                 Authorization: `Bearer ${process.env.GROQ_API_KEY}`,
                 "Content-Type": "application/json",
             },
+            signal: AbortSignal.timeout(12_000),
             body: JSON.stringify({
                 model: GROQ_MODEL_NAME,
                 messages: messages.map((message) => ({

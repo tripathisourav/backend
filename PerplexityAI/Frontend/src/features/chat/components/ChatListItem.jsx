@@ -5,7 +5,7 @@ import { cn } from "../../../lib/cn";
 import { formatDate } from "../../../lib/format";
 
 const ROW_ACTION =
-    "rounded-md p-1.5 text-muted transition-colors hover:bg-hover hover:text-primary focus-visible:ring-2 focus-visible:ring-cyan-400/60 focus-visible:outline-none";
+    "rounded-md p-1.5 text-muted transition-colors hover:bg-hover hover:text-primary focus-visible:ring-2 focus-visible:ring-cyan-400/60 focus-visible:outline-none cursor-pointer";
 
 /**
  * One row in the chat rail: select, inline rename, pin toggle and an
@@ -72,7 +72,7 @@ const ChatListItem = ({ chat, isActive = false, onSelect, onRename, onTogglePin,
                     type="button"
                     onClick={() => onSelect?.(chat.id)}
                     className={cn(
-                        "flex w-full items-center gap-2.5 rounded-xl border py-2.5 pr-3 pl-2.5 text-left transition-colors",
+                        "flex w-full items-center gap-2.5 rounded-xl border py-2.5 pr-3 pl-2.5 text-left transition-colors cursor-pointer",
                         isActive ? "border-strong bg-white/[0.05]" : "border-transparent hover:bg-hover"
                     )}
                 >

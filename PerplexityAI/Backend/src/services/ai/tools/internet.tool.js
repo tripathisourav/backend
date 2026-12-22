@@ -19,6 +19,7 @@ export async function searchWeb(query) {
     const response = await getClient().search(query, {
         maxResults: 5,
         searchDepth: "basic",
+        timeout: 12,
     });
 
     const results = (response?.results ?? []).map((result) => ({

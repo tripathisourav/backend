@@ -2,15 +2,16 @@ import { ChevronRight } from "lucide-react";
 import { SUGGESTED_PROMPTS } from "../../../config/constants";
 
 /** Two-column grid of starter questions. Clicking one sends it immediately. */
-const SuggestedPrompts = ({ onSelect, disabled = false }) => (
+const SuggestedPrompts = ({ onSelect, disabled = false, cardRefs }) => (
     <div className="grid w-full grid-cols-1 gap-3 sm:grid-cols-2">
-        {SUGGESTED_PROMPTS.map(({ icon: Icon, text, hint, color, bg }) => (
+        {SUGGESTED_PROMPTS.map(({ icon: Icon, text, hint, color, bg }, index) => (
             <button
                 key={text}
+                ref={(el) => { if (cardRefs) cardRefs[index] = el; }}
                 type="button"
                 onClick={() => onSelect?.(text)}
                 disabled={disabled}
-                className="prompt-card group flex items-center gap-3 rounded-xl border border-subtle bg-elevated/60 p-3.5 text-left transition-all duration-200 hover:border-cyan-400/30 hover:bg-elevated focus-visible:ring-2 focus-visible:ring-cyan-400/60 focus-visible:outline-none disabled:cursor-not-allowed disabled:opacity-50"
+                className="prompt-card group flex items-center gap-3 rounded-xl border border-subtle bg-elevated/60 p-3.5 text-left transition-all duration-200 hover:border-cyan-400/30 hover:bg-elevated focus-visible:ring-2 focus-visible:ring-cyan-400/60 focus-visible:outline-none disabled:cursor-not-allowed disabled:opacity-50 cursor-pointer"
             >
                 <span className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-lg ${bg}`}>
                     <Icon className={`h-4 w-4 ${color}`} aria-hidden="true" />

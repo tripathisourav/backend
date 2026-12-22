@@ -25,7 +25,6 @@ const Dashboard = () => {
     const { sendMessage, stop, isStreaming } = useSendMessage();
 
     const [sidebarOpen, setSidebarOpen] = useState(false);
-    const [draft, setDraft] = useState("");
 
     const activeChatId = routeChatId ?? currentChatId;
     const activeChat = activeChatId ? chats[activeChatId] ?? null : null;
@@ -51,7 +50,6 @@ const Dashboard = () => {
     const handleNewChat = useCallback(() => {
         dispatch(setCurrentChatId(null));
         navigate("/");
-        setDraft("");
         setSidebarOpen(false);
     }, [dispatch, navigate]);
 
@@ -59,7 +57,6 @@ const Dashboard = () => {
         (text) => {
             const content = String(text ?? "").trim();
             if (!content || isStreaming) return;
-            setDraft("");
             sendMessage({ message: content, chatId: activeChatId });
         },
         [isStreaming, sendMessage, activeChatId]
@@ -113,8 +110,6 @@ const Dashboard = () => {
                 </div>
 
                 <Composer
-                    value={draft}
-                    onChange={setDraft}
                     onSend={handleSend}
                     isStreaming={isStreaming}
                     onStop={stop}

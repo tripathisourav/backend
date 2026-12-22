@@ -202,6 +202,46 @@ test("streamAnswer emits a tool event when the agent calls a tool", async () => 
     assert.deepEqual(events[0], ["tool", { name: "searchInternet", query: "latest ai news" }]);
 });
 
+test("streamAnswer answers current-date questions from the server clock", async () => {
+    const date = new Intl.DateTimeFormat("en-US", {
+        weekday: "long",
+        month: "long",
+        day: "numeric",
+        year: "numeric",
+    }).format(new Date());
+    const events = [];
+
+    const result = await streamAnswer({
+        messages: [{ role: "user", content: "What is today's date?" }],
+        emit: (event, data) => events.push([event, data]),
+        streamer: async function* () {
+            throw new Error("The model should not be called for a date lookup.");
+        },
+    });
+
+    assert.equal(result.text, `Today is ${date}.`);
+    assert.deepEqual(events, [["token", { content: `Today is ${date}.` }]]);
+});
+
+test("streamAnswer forwards its abort signal to the model streamer", async () => {
+    const controller = new AbortController();
+    controller.abort(new Error("timed out"));
+    let receivedSignal = null;
+
+    await assert.rejects(
+        streamAnswer({
+            messages: [{ role: "user", content: "Explain this topic." }],
+            signal: controller.signal,
+            streamer: async function* (messages, signal) {
+                receivedSignal = signal;
+                yield { chunk: { getType: () => "ai", content: "Partial answer" } };
+            },
+        }),
+        /timed out/
+    );
+    assert.equal(receivedSignal, controller.signal);
+});
+
 test("formatSse produces valid event-stream frames", () => {
     assert.equal(formatSse("token", { content: "hi" }), 'event: token\ndata: {"content":"hi"}\n\n');
 });

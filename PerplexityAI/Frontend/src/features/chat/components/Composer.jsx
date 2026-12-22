@@ -1,17 +1,17 @@
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, useState } from "react";
 import { ArrowUp, Mic, Paperclip, Square } from "lucide-react";
-import { gsap, reducedMotion, useGSAP, DURATION } from "../../../lib/gsap";
 import { cn } from "../../../lib/cn";
 import { Tooltip } from "../../../components/ui";
 
 const ICON_BUTTON =
     "rounded-xl p-2 text-muted transition-colors hover:bg-hover hover:text-secondary focus-visible:ring-2 focus-visible:ring-cyan-400/60 focus-visible:outline-none disabled:cursor-not-allowed disabled:opacity-40";
 
-/** Sticky composer: autosizing textarea, Enter to send, Stop while streaming. */
-const Composer = ({ value = "", onChange, onSend, isStreaming = false, onStop }) => {
+/** Sticky composer: owns its draft state; parent only receives onSend. */
+const Composer = ({ onSend, isStreaming = false, onStop }) => {
     const scopeRef = useRef(null);
     const shellRef = useRef(null);
     const textareaRef = useRef(null);
+    const [value, setValue] = useState("");
 
     useEffect(() => {
         const textarea = textareaRef.current;
@@ -20,44 +20,18 @@ const Composer = ({ value = "", onChange, onSend, isStreaming = false, onStop })
         textarea.style.height = `${Math.min(textarea.scrollHeight, 160)}px`;
     }, [value]);
 
-    useGSAP(
-        () => {
-            if (reducedMotion()) return undefined;
-            const textarea = textareaRef.current;
-            const shell = shellRef.current;
-            if (!textarea || !shell) return undefined;
-
-            const handleFocus = () => {
-                gsap.to(shell, {
-                    borderColor: "rgba(34, 211, 238, 0.45)",
-                    boxShadow: "0 0 0 3px rgba(34, 211, 238, 0.12)",
-                    duration: DURATION.fast,
-                    overwrite: "auto",
-                });
-            };
-            const handleBlur = () => {
-                gsap.to(shell, {
-                    borderColor: "rgba(255, 255, 255, 0.06)",
-                    boxShadow: "0 0 0 0 rgba(34, 211, 238, 0)",
-                    duration: DURATION.fast,
-                    overwrite: "auto",
-                });
-            };
-
-            textarea.addEventListener("focus", handleFocus);
-            textarea.addEventListener("blur", handleBlur);
-
-            return () => {
-                textarea.removeEventListener("focus", handleFocus);
-                textarea.removeEventListener("blur", handleBlur);
-            };
-        },
-        { scope: scopeRef }
-    );
+    // CSS-only focus ring — no GSAP needed
+    const handleFocus = () => {
+        shellRef.current?.style.setProperty("--focus-ring", "1");
+    };
+    const handleBlur = () => {
+        shellRef.current?.style.setProperty("--focus-ring", "0");
+    };
 
     const submit = () => {
         const text = String(value ?? "").trim();
         if (!text || isStreaming) return;
+        setValue("");
         onSend?.(text);
     };
 
@@ -73,12 +47,16 @@ const Composer = ({ value = "", onChange, onSend, isStreaming = false, onStop })
     return (
         <div
             ref={scopeRef}
-            className="sticky bottom-0 z-30 shrink-0 border-t border-subtle bg-void/80 px-4 py-4 backdrop-blur-2xl"
+            className="sticky bottom-0 z-30 shrink-0 border-t border-subtle bg-void/80 px-4 py-4"
         >
             <div className="mx-auto w-full max-w-3xl">
                 <div
                     ref={shellRef}
-                    className="rounded-2xl border border-subtle bg-elevated/80 shadow-card"
+                    className="rounded-2xl border border-subtle bg-elevated/80 shadow-card transition-all duration-200"
+                    style={{
+                        borderColor: "rgba(255, 255, 255, 0.06)",
+                        boxShadow: "0 0 0 0 rgba(34, 211, 238, 0)",
+                    }}
                 >
                     <div className="flex items-end gap-2 p-3">
                         <Tooltip content="Coming soon">
@@ -90,8 +68,10 @@ const Composer = ({ value = "", onChange, onSend, isStreaming = false, onStop })
                         <textarea
                             ref={textareaRef}
                             value={value}
-                            onChange={(event) => onChange?.(event.target.value)}
+                            onChange={(event) => setValue(event.target.value)}
                             onKeyDown={handleKeyDown}
+                            onFocus={handleFocus}
+                            onBlur={handleBlur}
                             placeholder="Ask Oi anything…"
                             rows={1}
                             aria-label="Message Oi"
@@ -110,7 +90,7 @@ const Composer = ({ value = "", onChange, onSend, isStreaming = false, onStop })
                                     type="button"
                                     onClick={onStop}
                                     aria-label="Stop generating"
-                                    className="rounded-xl bg-white/[0.08] p-2.5 text-primary transition-colors hover:bg-white/[0.14] focus-visible:ring-2 focus-visible:ring-cyan-400/60 focus-visible:outline-none"
+                                    className="rounded-xl bg-white/[0.08] p-2.5 text-primary transition-colors hover:bg-white/[0.14] focus-visible:ring-2 focus-visible:ring-cyan-400/60 focus-visible:outline-none cursor-pointer"
                                 >
                                     <Square className="h-4 w-4" />
                                 </button>
@@ -121,7 +101,7 @@ const Composer = ({ value = "", onChange, onSend, isStreaming = false, onStop })
                                     disabled={!canSend}
                                     aria-label="Send message"
                                     className={cn(
-                                        "rounded-xl p-2.5 transition-all duration-200 focus-visible:ring-2 focus-visible:ring-cyan-400/60 focus-visible:outline-none",
+                                        "rounded-xl p-2.5 transition-all duration-200 focus-visible:ring-2 focus-visible:ring-cyan-400/60 focus-visible:outline-none cursor-pointer disabled:cursor-not-allowed disabled:opacity-50",
                                         canSend
                                             ? "bg-gradient-to-r from-cyan-400 to-blue-600 text-black shadow-lg shadow-cyan-500/20 hover:shadow-cyan-500/40"
                                             : "bg-white/[0.04] text-muted"

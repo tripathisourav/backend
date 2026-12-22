@@ -1,3 +1,4 @@
+import { createElement } from "react";
 import { useCallback, useState } from "react";
 import { useDispatch } from "react-redux";
 import { toast } from "sonner";
@@ -54,6 +55,18 @@ export function useChatList() {
                 await api.delete(`/api/chats/${chatId}`);
                 dispatch(deleteChatAction(chatId));
                 toast.success("Chat deleted");
+                toast.custom(
+                    () => createElement(
+                        "button",
+                        {
+                            type: "button",
+                            onClick: () => toast.dismiss(),
+                            className: "rounded-lg border border-cyan-300/30 bg-zinc-900 px-3 py-2 text-xs font-semibold text-cyan-200 shadow-lg transition hover:bg-zinc-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-300",
+                        },
+                        "Hide all"
+                    ),
+                    { id: "chat-delete-hide-all", duration: 5000, unstyled: true }
+                );
                 return true;
             } catch (error) {
                 toast.error(getErrorMessage(error, "Could not delete that chat."));

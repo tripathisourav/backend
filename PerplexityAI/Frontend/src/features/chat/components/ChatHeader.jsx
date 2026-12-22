@@ -23,7 +23,7 @@ const ChatHeader = ({ title, chatId, pinned = false, onRename, onTogglePin, onOp
     };
 
     return (
-        <header className="sticky top-0 z-30 shrink-0 border-b border-subtle bg-void/70 px-4 py-3 backdrop-blur-2xl">
+        <header className="sticky top-0 z-30 shrink-0 border-b border-subtle bg-void/80 px-4 py-3">
             <div className="mx-auto flex w-full max-w-3xl items-center justify-between gap-3">
                 <div className="flex min-w-0 items-center gap-2.5">
                     <button

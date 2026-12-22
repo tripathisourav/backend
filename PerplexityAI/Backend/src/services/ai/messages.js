@@ -10,8 +10,17 @@ Rules:
 - Prefer short paragraphs, markdown lists, and code blocks when they help.`;
 
 export function toLangchainMessages(messages = []) {
+    const currentDate = new Intl.DateTimeFormat("en-US", {
+        weekday: "long",
+        month: "long",
+        day: "numeric",
+        year: "numeric",
+    }).format(new Date());
+
     return [
-        new SystemMessage(SYSTEM_PROMPT),
+        new SystemMessage(
+            `${SYSTEM_PROMPT}\n\nCurrent date according to the server clock: ${currentDate}. Use this exact date when asked what today's date is.`
+        ),
         ...messages
             .filter((message) => message?.content)
             .map((message) =>

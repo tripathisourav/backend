@@ -18,6 +18,7 @@ import {
     touchChat,
     updateMessage,
 } from "../chat.slice";
+import { logout as logoutAction } from "../../auth/auth.slice";
 import { useStreamingChat } from "./useStreamingChat";
 
 /**
@@ -71,6 +72,10 @@ export function useSendMessage() {
             send({
                 message: content,
                 chatId: isNewChat ? null : chatId,
+                onUnauthorized: () => {
+                    dispatch(logoutAction());
+                    navigate("/login", { replace: true });
+                },
                 onMeta: (meta) => {
                     const serverChatId = meta?.chatId;
                     if (!serverChatId) return;
@@ -134,14 +139,21 @@ export function useSendMessage() {
                         return;
                     }
 
-                    dispatch(removeMessage({ chatId: activeChatId, messageId: aiMessageId }));
-                    dispatch(
-                        updateMessage({
-                            chatId: activeChatId,
-                            messageId: userMessageId,
-                            patch: { failed: true },
-                        })
-                    );
+                    // Clean up temp chat on error
+                    if (isNewChat) {
+                        dispatch(deleteChatAction(optimisticChatId));
+                        dispatch(setCurrentChatId(null));
+                        navigate("/", { replace: true });
+                    } else {
+                        dispatch(removeMessage({ chatId: activeChatId, messageId: aiMessageId }));
+                        dispatch(
+                            updateMessage({
+                                chatId: activeChatId,
+                                messageId: userMessageId,
+                                patch: { failed: true },
+                            })
+                        );
+                    }
                     dispatch(setLoading(false));
                     toast.error(error?.message || "Oi could not finish that answer.");
                 },
@@ -152,6 +164,7 @@ export function useSendMessage() {
         [dispatch, navigate, send]
     );
 
+    // Keep ref in sync with latest sendMessage for recursive retry calls
     useEffect(() => {
         sendMessageRef.current = sendMessage;
     }, [sendMessage]);

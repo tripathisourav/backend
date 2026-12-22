@@ -11,6 +11,7 @@ import ThinkingIndicator from "./ThinkingIndicator";
 /**
  * A single chat message. User turns are right-aligned bubbles; AI turns render
  * markdown plus sources, follow-ups and actions.
+ * During streaming, shows plain text with caret to avoid markdown re-parse per token.
  */
 const MessageItem = memo(function MessageItem({
     message,
@@ -24,21 +25,21 @@ const MessageItem = memo(function MessageItem({
     const scopeRef = useRef(null);
     const isUser = message.role === "user";
     const isThinking = !isUser && message.streaming && !message.content;
+    const isStreamingMessage = !isUser && message.streaming;
 
+    // Remove filter: blur from mount animation — paint cost
     useGSAP(
         () => {
             if (!animateOnMount) return undefined;
             return motionOK(() => {
                 gsap.fromTo(
                     scopeRef.current,
-                    { y: 16, opacity: 0, filter: "blur(6px)" },
+                    { y: 16, opacity: 0 },
                     {
                         y: 0,
                         opacity: 1,
-                        filter: "blur(0px)",
                         duration: 0.45,
                         ease: EASE.out,
-                        clearProps: "filter",
                     }
                 );
             });
@@ -80,10 +81,17 @@ const MessageItem = memo(function MessageItem({
                     <ThinkingIndicator />
                 ) : (
                     <>
-                        <div className="rounded-2xl rounded-tl-sm border border-subtle bg-surface/60 px-4 py-3 backdrop-blur-sm">
-                            <MarkdownRenderer content={message.content} />
-                            {message.streaming && (
-                                <span className="streaming-caret animate-pulse" aria-hidden="true" />
+                        <div className="rounded-2xl rounded-tl-sm border border-subtle bg-surface/60 px-4 py-3">
+                            {isStreamingMessage ? (
+                                // Plain text during streaming — no markdown re-parse
+                                <>
+                                    <pre className="whitespace-pre-wrap break-words text-sm leading-relaxed text-secondary">
+                                        {message.content}
+                                    </pre>
+                                    <span className="streaming-caret animate-pulse" aria-hidden="true" />
+                                </>
+                            ) : (
+                                <MarkdownRenderer content={message.content} />
                             )}
                         </div>
 

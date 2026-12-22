@@ -4,9 +4,61 @@ import { consumeSseStream } from "../../../lib/sse";
 
 const STREAM_URL = `${API_URL}/api/chats/message/stream`;
 
+/** Buffer tokens and flush to onToken callback at ~20fps (via rAF) to avoid Redux storms. */
+function createTokenBatcher(onToken) {
+    let buffer = "";
+    let rafId = null;
+    let closed = false;
+
+    const flush = () => {
+        rafId = null;
+        if (buffer.length > 0) {
+            const chunk = buffer;
+            buffer = "";
+            onToken?.(chunk);
+        }
+    };
+
+    const scheduleFlush = () => {
+        if (closed || rafId !== null) return;
+        rafId = requestAnimationFrame(() => {
+            rafId = null;
+            flush();
+            // Re-schedule if more tokens arrived during flush
+            if (buffer.length > 0 && !closed) {
+                scheduleFlush();
+            }
+        });
+    };
+
+    return {
+        push(chunk) {
+            if (closed) return;
+            buffer += chunk;
+            scheduleFlush();
+        },
+        flush() {
+            if (rafId !== null) {
+                cancelAnimationFrame(rafId);
+                rafId = null;
+            }
+            flush();
+        },
+        close() {
+            closed = true;
+            if (rafId !== null) {
+                cancelAnimationFrame(rafId);
+                rafId = null;
+            }
+            flush();
+        },
+    };
+}
+
 /**
  * Reads the `/api/chats/message/stream` SSE endpoint (fetch + TextDecoder) and
  * reports every event through callbacks. Returns an abort handle synchronously.
+ * Tokens are batched via rAF to avoid per-token Redux dispatches.
  */
 export function useStreamingChat() {
     const [isStreaming, setIsStreaming] = useState(false);
@@ -25,11 +77,15 @@ export function useStreamingChat() {
             onDone,
             onAbort,
             onError,
+            onUnauthorized,
         } = options ?? {};
 
         const controller = new AbortController();
         controllerRef.current = controller;
         setIsStreaming(true);
+
+        // Create batcher for onToken
+        const batcher = createTokenBatcher(onToken);
 
         const run = async () => {
             try {
@@ -45,6 +101,11 @@ export function useStreamingChat() {
                 });
 
                 if (!response.ok) {
+                    // Handle 401 Unauthorized — trigger logout
+                    if (response.status === 401) {
+                        onUnauthorized?.();
+                        return;
+                    }
                     let detail = `Request failed (${response.status})`;
                     try {
                         const payload = await response.json();
@@ -58,16 +119,24 @@ export function useStreamingChat() {
                 const { finished } = await consumeSseStream(response, {
                     onMeta,
                     onTitle,
-                    onToken,
+                    // Batch tokens instead of calling onToken directly
+                    onToken: (chunk) => batcher.push(chunk),
                     onTool,
                     onSources,
                     onFollowups,
-                    onDone,
+                    onDone: (data) => {
+                        batcher.close();
+                        onDone?.(data);
+                    },
                 });
 
                 // The socket closed without a `done` frame — finalize what we have.
-                if (!finished) onDone?.({ incomplete: true });
+                if (!finished) {
+                    batcher.close();
+                    onDone?.({ incomplete: true });
+                }
             } catch (error) {
+                batcher.close();
                 if (error?.name === "AbortError") {
                     onAbort?.();
                 } else {

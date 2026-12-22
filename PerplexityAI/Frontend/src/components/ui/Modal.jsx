@@ -4,7 +4,7 @@ import { X } from "lucide-react";
 import { gsap, motionOK, useGSAP, DURATION, EASE } from "../../lib/gsap";
 import { cn } from "../../lib/cn";
 
-/** Portal modal with a blurred backdrop and a GSAP scale-in entrance. */
+/** Portal modal with a semi-transparent backdrop and a GSAP scale-in entrance. */
 export const Modal = ({ open, onClose, title, children, className }) => {
     const scopeRef = useRef(null);
 
@@ -39,7 +39,7 @@ export const Modal = ({ open, onClose, title, children, className }) => {
     return createPortal(
         <div ref={scopeRef} className="fixed inset-0 z-[100] flex items-center justify-center p-4">
             <div
-                className="modal-backdrop absolute inset-0 bg-black/70 backdrop-blur-sm"
+                className="modal-backdrop absolute inset-0 bg-black/70"
                 onClick={onClose}
                 aria-hidden="true"
             />
@@ -48,7 +48,7 @@ export const Modal = ({ open, onClose, title, children, className }) => {
                 aria-modal="true"
                 aria-label={title}
                 className={cn(
-                    "modal-panel relative w-full max-w-lg rounded-xl border border-subtle bg-elevated/95 p-6 shadow-card backdrop-blur-xl",
+                    "modal-panel relative w-full max-w-lg rounded-xl border border-subtle bg-elevated/95 p-6 shadow-card",
                     className
                 )}
             >

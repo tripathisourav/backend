@@ -26,7 +26,7 @@ const Register = () => {
     const [resending, setResending] = useState(false);
     const [pendingEmail, setPendingEmail] = useState("");
     const scopeRef = useRef(null);
-    useAuthAnimations(scopeRef);
+    const { logoRef } = useAuthAnimations(scopeRef);
 
     const handleSubmit = async (event) => {
         event.preventDefault();
@@ -61,7 +61,7 @@ const Register = () => {
     return (
         <AuthLayout panel={PANEL}>
             <div ref={scopeRef} className="space-y-6">
-                <AuthHeader title="Create your account" subtitle="Join Oi and start searching" />
+                <AuthHeader title="Create your account" subtitle="Join Oi and start searching" ref={logoRef} />
 
                 <Card className="p-6 shadow-card sm:p-8">
                     {pendingEmail && (

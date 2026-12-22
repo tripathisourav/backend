@@ -6,6 +6,7 @@ import { createSseWriter } from "../utils/sse.js";
 import {
     ANSWER_MODEL_NAME,
     generateResponse,
+    isCurrentDateQuestion,
     streamAnswer,
 } from "../services/ai/chat.service.js";
 import { generateChatTitle } from "../services/ai/title.service.js";
@@ -64,13 +65,16 @@ export const sendMessage = asyncHandler(async (req, res) => {
     });
 
     const history = await messageModel.find({ chat: chat._id }).sort({ createdAt: 1 });
-    const answer = await generateResponse(toPlainMessages(history));
+    const { text: answer, sources } = await generateResponse(toPlainMessages(history));
+
+    const followups = await generateFollowups(answer);
 
     const aiMsg = await messageModel.create({
         chat: chat._id,
         content: answer,
         role: "ai",
         model: ANSWER_MODEL_NAME,
+        sources,
     });
 
     await touchChat(chat._id);
@@ -90,6 +94,7 @@ export const sendMessageStream = asyncHandler(async (req, res) => {
     const userId = req.user.userId;
     const content = String(req.body?.message ?? "").trim();
     if (!content) throw ApiError.badRequest("Message is required");
+    const isDateQuestion = isCurrentDateQuestion(content);
 
     const requestedChatId = req.body?.chatId || req.body?.chat;
     let chat, title, isNewChat = false;
@@ -100,8 +105,11 @@ export const sendMessageStream = asyncHandler(async (req, res) => {
         title = chat.title;
     } else {
         chat = await chatModel.create({ user: userId });
-        title = chat.title;
+        title = isDateQuestion ? "Today's date" : chat.title;
         isNewChat = true;
+        if (isDateQuestion) {
+            await chatModel.updateOne({ _id: chat._id }, { $set: { title } });
+        }
     }
 
     const userMsg = await messageModel.create({
@@ -118,6 +126,12 @@ export const sendMessageStream = asyncHandler(async (req, res) => {
     res.flushHeaders?.();
 
     const controller = new AbortController();
+    let responseTimedOut = false;
+    const responseTimeout = setTimeout(() => {
+        responseTimedOut = true;
+        controller.abort(new Error("Oi took too long to answer. Please try again."));
+    }, 60_000);
+    responseTimeout.unref?.();
     const heartbeat = setInterval(() => {
         if (!res.writableEnded) res.write(": ping\n\n");
     }, 15000);
@@ -132,7 +146,7 @@ export const sendMessageStream = asyncHandler(async (req, res) => {
         emit("meta", { chatId: chat._id, title, isNewChat, userMessageId: userMsg._id });
 
         let titlePromise = null;
-        if (isNewChat) {
+        if (isNewChat && !isDateQuestion) {
             titlePromise = generateChatTitle(content)
                 .then(async (generatedTitle) => {
                     await chatModel.updateOne({ _id: chat._id }, { $set: { title: generatedTitle } });
@@ -167,7 +181,7 @@ export const sendMessageStream = asyncHandler(async (req, res) => {
 
         emit("sources", { messageId: aiMsg._id, sources });
 
-        if (!controller.signal.aborted) {
+        if (!controller.signal.aborted && !isDateQuestion) {
             const followups = await generateFollowups(answer);
             emit("followups", { messageId: aiMsg._id, followups });
         }
@@ -177,8 +191,13 @@ export const sendMessageStream = asyncHandler(async (req, res) => {
         emit("done", { messageId: aiMsg._id, userMessageId: userMsg._id, chatId: chat._id });
     } catch (error) {
         console.error("Streaming failed:", error);
-        emit("error", { message: error.message || "Streaming failed" });
+        emit("error", {
+            message: responseTimedOut
+                ? "Oi took too long to answer. Please try again."
+                : error.message || "Streaming failed",
+        });
     } finally {
+        clearTimeout(responseTimeout);
         clearInterval(heartbeat);
         if (!res.writableEnded) res.end();
     }

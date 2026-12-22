@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useDispatch, useSelector } from "react-redux";
 import { useNavigate } from "react-router";
 import { LogOut, Plus, Search, X } from "lucide-react";
@@ -12,7 +12,7 @@ import { useChatList } from "../hooks/useChatList";
 import ChatListItem from "./ChatListItem";
 
 const ROW_ACTION =
-    "rounded-md p-1.5 text-muted transition-colors hover:bg-hover hover:text-primary focus-visible:ring-2 focus-visible:ring-cyan-400/60 focus-visible:outline-none";
+    "rounded-md p-1.5 text-muted transition-colors hover:bg-hover hover:text-primary focus-visible:ring-2 focus-visible:ring-cyan-400/60 focus-visible:outline-none cursor-pointer";
 
 const SEARCH_DEBOUNCE_MS = 300;
 
@@ -27,10 +27,12 @@ const ChatSidebar = ({ isOpen = false, onClose, onSelect, onNewChat, activeChatI
 
     const [query, setQuery] = useState("");
     const scopeRef = useRef(null);
+    const rowsRef = useRef([]);
     const searchMountedRef = useRef(false);
     const animatedRef = useRef(false);
 
-    const orderedChats = sortChats(Object.values(chats));
+    // Memoize ordered chats to avoid new array on every render
+    const orderedChats = useMemo(() => sortChats(Object.values(chats)), [chats]);
     const highlightChatId = activeChatId ?? currentChatId;
 
     // Debounced server-side search (skips the initial render).
@@ -43,17 +45,17 @@ const ChatSidebar = ({ isOpen = false, onClose, onSelect, onNewChat, activeChatI
         return () => clearTimeout(timer);
     }, [query, searchChats]);
 
-    // One-time stagger the first time rows appear.
+    // One-time stagger the first time rows appear — use refs, not class selectors
     useGSAP(
         () => {
             if (animatedRef.current) return undefined;
-            const rows = scopeRef.current?.querySelectorAll(".chat-row");
-            if (!rows || rows.length === 0) return undefined;
+            const rows = rowsRef.current;
+            if (!rows.length) return undefined;
             animatedRef.current = true;
 
             return motionOK(() => {
                 gsap.fromTo(
-                    gsap.utils.toArray(rows),
+                    rows,
                     { y: 8, opacity: 0 },
                     { y: 0, opacity: 1, duration: DURATION.fast, stagger: 0.03, ease: EASE.out }
                 );
@@ -73,7 +75,7 @@ const ChatSidebar = ({ isOpen = false, onClose, onSelect, onNewChat, activeChatI
         <>
             {isOpen && (
                 <div
-                    className="fixed inset-0 z-40 bg-black/60 backdrop-blur-sm md:hidden"
+                    className="fixed inset-0 z-40 bg-black/60 md:hidden"
                     onClick={onClose}
                     aria-hidden="true"
                 />
@@ -83,7 +85,7 @@ const ChatSidebar = ({ isOpen = false, onClose, onSelect, onNewChat, activeChatI
                 ref={scopeRef}
                 aria-label="Chat history"
                 className={cn(
-                    "fixed inset-y-0 left-0 z-50 flex h-full w-[280px] flex-col border-r border-subtle bg-surface/95 backdrop-blur-xl transition-transform duration-300 ease-out",
+                    "fixed inset-y-0 left-0 z-50 flex h-full w-[280px] flex-col border-r border-subtle bg-surface/95 transition-transform duration-300 ease-out",
                     "md:translate-x-0",
                     isOpen ? "translate-x-0" : "-translate-x-full"
                 )}
@@ -120,7 +122,7 @@ const ChatSidebar = ({ isOpen = false, onClose, onSelect, onNewChat, activeChatI
                     <button
                         type="button"
                         onClick={onNewChat}
-                        className="flex w-full items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-cyan-400 to-blue-600 px-4 py-2.5 text-sm font-semibold text-black shadow-lg shadow-cyan-500/15 transition-all hover:shadow-cyan-500/25 focus-visible:ring-2 focus-visible:ring-cyan-400/60 focus-visible:ring-offset-2 focus-visible:ring-offset-surface focus-visible:outline-none"
+                        className="flex w-full items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-cyan-400 to-blue-600 px-4 py-2.5 text-sm font-semibold text-black shadow-lg shadow-cyan-500/15 transition-all hover:shadow-cyan-500/25 focus-visible:ring-2 focus-visible:ring-cyan-400/60 focus-visible:ring-offset-2 focus-visible:ring-offset-surface focus-visible:outline-none cursor-pointer"
                     >
                         <Plus className="h-4 w-4" aria-hidden="true" />
                         New chat
@@ -153,9 +155,10 @@ const ChatSidebar = ({ isOpen = false, onClose, onSelect, onNewChat, activeChatI
                     )}
 
                     <ul className="space-y-0.5">
-                        {orderedChats.map((chat) => (
+                        {orderedChats.map((chat, index) => (
                             <ChatListItem
                                 key={chat.id}
+                                ref={(el) => { rowsRef.current[index] = el; }}
                                 chat={chat}
                                 isActive={highlightChatId === chat.id}
                                 onSelect={onSelect}

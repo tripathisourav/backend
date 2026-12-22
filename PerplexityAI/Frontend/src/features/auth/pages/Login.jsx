@@ -21,7 +21,7 @@ const Login = () => {
     const [email, setEmail] = useState("");
     const [password, setPassword] = useState("");
     const scopeRef = useRef(null);
-    useAuthAnimations(scopeRef);
+    const { logoRef } = useAuthAnimations(scopeRef);
 
     if (initialized && user) {
         return <Navigate to="/" replace />;
@@ -36,7 +36,7 @@ const Login = () => {
     return (
         <AuthLayout panel={PANEL}>
             <div ref={scopeRef} className="space-y-6">
-                <AuthHeader title="Welcome back" subtitle="Sign in to continue to Oi" />
+                <AuthHeader title="Welcome back" subtitle="Sign in to continue to Oi" ref={logoRef} />
 
                 <Card className="p-6 shadow-card sm:p-8">
                     <form onSubmit={handleSubmit} className="space-y-4">
