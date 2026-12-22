@@ -42,7 +42,7 @@ const Register = () => {
             setPendingEmail(email.trim());
             toast.success("Account created. Check your inbox to verify.");
         } else {
-            toast.error("Registration failed. Please try again.");
+            toast.error(result?.message ?? "Registration failed. Please try again.");
         }
     };
 

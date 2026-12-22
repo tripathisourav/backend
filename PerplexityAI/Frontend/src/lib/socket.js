@@ -1,6 +1,6 @@
 import { io } from "socket.io-client";
 
-const DEFAULT_SOCKET_URL = "http://localhost:3000";
+const DEFAULT_SOCKET_URL = "http://localhost:3001";
 const SOCKET_URL = String(import.meta.env.VITE_SOCKET_URL || DEFAULT_SOCKET_URL).replace(/\/$/, "");
 
 let socket = null;

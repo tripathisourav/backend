@@ -1,5 +1,5 @@
 import { HumanMessage, SystemMessage } from "@langchain/core/messages";
-import { mistralModel } from "./models.js";
+import { groqModel } from "./models.js";
 import { extractText } from "./messages.js";
 
 const TITLE_SYSTEM_PROMPT = `You write short titles for chat conversations.
@@ -27,7 +27,7 @@ export function cleanTitle(raw) {
 
 export async function generateChatTitle(message) {
     try {
-        const response = await mistralModel.invoke([
+        const response = await groqModel.invoke([
             new SystemMessage(TITLE_SYSTEM_PROMPT),
             new HumanMessage(message),
         ]);

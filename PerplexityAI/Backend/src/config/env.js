@@ -7,7 +7,7 @@ const envSchema = z.object({
     MONGO_URI: z.string().min(1, "MONGO_URI is required"),
     JWT_SECRET: z.string().min(16, "JWT_SECRET must be at least 16 chars"),
     GEMINI_API_KEY: z.string().min(1, "GEMINI_API_KEY is required"),
-    MISTRAL_API_KEY: z.string().min(1, "MISTRAL_API_KEY is required"),
+    GROQ_API_KEY: z.string().min(1, "GROQ_API_KEY is required"),
     TAVILY_API_KEY: z.string().min(1, "TAVILY_API_KEY is required"),
     RESEND_API_KEY: z.string().min(1, "RESEND_API_KEY is required"),
     CLIENT_URL: z.string().min(1, "CLIENT_URL is required"),

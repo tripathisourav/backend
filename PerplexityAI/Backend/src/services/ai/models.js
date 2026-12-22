@@ -1,9 +1,8 @@
 import "dotenv/config";
 import { ChatGoogleGenerativeAI } from "@langchain/google-genai";
-import { ChatMistralAI } from "@langchain/mistralai";
 
-export const ANSWER_MODEL_NAME = "gemini-2.5-flash-lite";
-export const TITLE_MODEL_NAME = "mistral-small-latest";
+export const ANSWER_MODEL_NAME = "gemini-3.1-flash-lite";
+export const GROQ_MODEL_NAME = "llama-3.3-70b-versatile";
 
 export const geminiModel = new ChatGoogleGenerativeAI({
     model: ANSWER_MODEL_NAME,
@@ -11,9 +10,33 @@ export const geminiModel = new ChatGoogleGenerativeAI({
     temperature: 0.3,
 });
 
-// Mistral small is used for cheap, short tasks (titles, follow-ups).
-export const mistralModel = new ChatMistralAI({
-    model: TITLE_MODEL_NAME,
-    apiKey: process.env.MISTRAL_API_KEY,
-    temperature: 0.4,
-});
+export const groqModel = {
+    async invoke(messages) {
+        const response = await fetch("https://api.groq.com/openai/v1/chat/completions", {
+            method: "POST",
+            headers: {
+                Authorization: `Bearer ${process.env.GROQ_API_KEY}`,
+                "Content-Type": "application/json",
+            },
+            body: JSON.stringify({
+                model: GROQ_MODEL_NAME,
+                messages: messages.map((message) => ({
+                    role: message.getType() === "human"
+                        ? "user"
+                        : message.getType() === "ai"
+                            ? "assistant"
+                            : "system",
+                    content: message.content,
+                })),
+                temperature: 0.4,
+            }),
+        });
+
+        const data = await response.json();
+        if (!response.ok) {
+            throw new Error(data?.error?.message || `Groq request failed (${response.status})`);
+        }
+
+        return { content: data.choices?.[0]?.message?.content ?? "" };
+    },
+};

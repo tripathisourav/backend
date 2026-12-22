@@ -1,5 +1,5 @@
 import { HumanMessage, SystemMessage } from "@langchain/core/messages";
-import { mistralModel } from "./models.js";
+import { groqModel } from "./models.js";
 import { extractText } from "./messages.js";
 import { cacheGet, cacheSet } from "./cache.js";
 
@@ -37,7 +37,7 @@ export async function generateFollowups(answer) {
     if (cached) return cached;
 
     try {
-        const response = await mistralModel.invoke([
+        const response = await groqModel.invoke([
             new SystemMessage(FOLLOWUP_SYSTEM_PROMPT),
             new HumanMessage(answerText.slice(0, 4000)),
         ]);

@@ -62,8 +62,9 @@ export function useAuth() {
                 const { data } = await api.post("/api/auth/register", { username, email, password });
                 return { success: true, user: data?.user ?? null, emailSent: data?.emailSent !== false };
             } catch (requestError) {
-                dispatch(setError(getErrorMessage(requestError, REGISTER_FALLBACK)));
-                return null;
+                const message = getErrorMessage(requestError, REGISTER_FALLBACK);
+                dispatch(setError(message));
+                return { success: false, message };
             } finally {
                 dispatch(setLoading(false));
             }
