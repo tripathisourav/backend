@@ -1,0 +1,68 @@
+.face-container {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 20px;
+}
+
+.camera-glass-frame {
+  width: 100%;
+  max-width: 500px;
+  aspect-ratio: 4/3;
+  border-radius: 24px;
+  overflow: hidden;
+  position: relative;
+  background: rgba(0,0,0,0.4);
+  /* Cyan inner glow */
+  box-shadow: inset 0 0 40px rgba(79, 172, 254, 0.1);
+}
+
+.face__video {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  opacity: 0.85;
+}
+
+.camera-controls {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: rgba(0,0,0,0.5);
+  backdrop-filter: blur(4px);
+}
+
+.status-pill {
+  width: 100%;
+  max-width: 500px;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 16px 24px;
+  border-radius: 16px;
+  
+  p {
+    font-size: 16px;
+    font-weight: 500;
+    color: #e2e8f0;
+    span { color: #4facfe; font-weight: 700; text-transform: uppercase; margin-left: 8px; }
+  }
+}
+
+.glass-btn {
+  background: rgba(79, 172, 254, 0.2);
+  border: 1px solid rgba(79, 172, 254, 0.4);
+  color: #4facfe;
+  padding: 12px 24px;
+  border-radius: 30px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: all 0.3s;
+  
+  &:hover {
+    background: rgba(79, 172, 254, 0.4);
+    box-shadow: 0 0 15px rgba(79, 172, 254, 0.4);
+  }
+}
