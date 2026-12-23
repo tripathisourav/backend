@@ -1,0 +1,1 @@
+Redux Toolkit is used for data centeralization and it's main task is too perform state management in large scalable applications
