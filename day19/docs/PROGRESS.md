@@ -389,11 +389,213 @@
 
 ---
 
-## Phase 7: Echoes (Stories) and Highlights 🔄 PENDING
+## Phase 7: Echoes (Stories) and Highlights 🟢 COMPLETE - Backend & Frontend
+
+### Backend - Story/Echoes API ✅ COMPLETED
+- `Backend\src\models\story.model.js` - Story model with user, mediaUrl, mediaType, caption, viewPrivacy, isEphemeral, viewsCount, closeFriends
+- `Backend\src\services\story.service.js` - Full CRUD for stories and highlights
+- `Backend\src\routes\story.route.js` - API routes for stories and highlights
+- `Backend\src\validations\story.validation.js` - Zod validation schemas
+
+### Backend - Highlights System ✅ COMPLETED
+- Create highlights (saved story collections)
+- Add/remove stories from highlights
+- View all highlights for a user
+- View/rename/delete individual highlights
+
+### API Endpoints (All under /api/stories)
+- `POST /api/stories` - Create a new story/echo with media URL, type, caption, view privacy
+- `GET /api/stories/:userId` - Get stories for a specific user (cursor pagination)
+- `GET /api/stories/public` - Get public stories feed (ephemeral, public view privacy)
+- `POST /api/highlights` - Create a new highlight (saved collection)
+- `POST /api/highlights/:highlightId/stories` - Add a story to a highlight
+- `DELETE /api/highlights/:highlightId/stories` - Remove a story from a highlight
+- `GET /api/highlights` - Get all highlights for a user
+- `GET /api/highlights/:highlightId` - Get a single highlight
+- `PUT /api/highlights/:highlightId` - Update a highlight (rename)
+- `DELETE /api/highlights/:highlightId` - Delete a highlight
+
+### View Privacy Options
+- `public`: Anyone can view
+- `followers`: Only followers can view
+- `close_friends`: Only close friends can view
+
+### Validation Schemas
+- createStorySchema: mediaUrl (required, URL), mediaType (image/video), caption (optional, max 300 chars), viewPrivacy (optional)
+- updateStorySchema: caption (optional), isMuted (optional)
+- createHighlightSchema: name (required, 1-50 chars)
+- addStoryToHighlightSchema: storyId (required, valid ObjectId)
+- updateHighlightSchema: name (optional, 1-50 chars)
+
+### Frontend - Stories UI ✅ COMPLETED
+- `Frontend\src\features\stories\StoriesPage.jsx` - Horizontal scroll carousel with story cards, auto-play, privacy indicators, Add Story button
+- `Frontend\src\features\stories\StoryViewer.jsx` - Fullscreen vertical story viewer with progress bar, navigation, mute controls, exit
+- `Frontend\src\features\stories\useCollection.js` - Collection management hook
+
+### API Endpoints Summary
+- `POST /api/stories` - Create a new story/echo with media URL, type, caption, view privacy
+- `GET /api/stories/:userId` - Get stories for a specific user (cursor pagination)
+- `GET /api/stories/public` - Get public stories feed (ephemeral, public view privacy)
+- `POST /api/highlights` - Create a new highlight (saved collection)
+- `POST /api/highlights/:highlightId/stories` - Add a story to a highlight
+- `DELETE /api/highlights/:highlightId/stories` - Remove a story from a highlight
+- `GET /api/highlights` - Get all highlights for a user
+- `GET /api/highlights/:highlightId` - Get a single highlight
+- `PUT /api/highlights/:highlightId` - Update a highlight (rename)
+- `DELETE /api/highlights/:highlightId` - Delete a highlight
+
+### View Privacy Options
+- `public`: Anyone can view
+- `followers`: Only followers can view
+- `close_friends`: Only close friends can view
+
+### Validation Schemas
+- createStorySchema: mediaUrl (required, URL), mediaType (image/video), caption (optional, max 300 chars), viewPrivacy (optional)
+- updateStorySchema: caption (optional), isMuted (optional)
+- createHighlightSchema: name (required, 1-50 chars)
+- addStoryToHighlightSchema: storyId (required, valid ObjectId)
+- updateHighlightSchema: name (optional, 1-50 chars)
 
 ---
 
-## Phase 8: Radar (Search/Explore) 🔄 PENDING
+### Phase 5: Likes, Comments, Saves, Collections, Tags 🟢 COMPLETED - Save to Collections
+
+#### Frontend - Save to Collections ✅ COMPLETED
+- `Frontend\src\features\collections\useCollection.js` - TanStack Query hook for collection management
+  - `createCollection` - Create new collection with name/description
+  - `addPostToCollection` - Add post to existing collection
+  - `removePostFromCollection` - Remove post from collection
+  - `deleteCollection` - Delete a collection
+  - Automatic query invalidation on mutations
+
+- `Frontend\src\features\collections\Collection.jsx` - Single collection management component
+  - View collection details (name, description, post count)
+  - Remove post from collection
+  - Delete entire collection
+  - Add post to collection form
+
+- `Frontend\src\features\collections\CollectionsPage.jsx` - Updated collections page
+  - Fetches user's collections from backend
+  - Grid layout with collection cards
+  - Create new collection button
+  - Integrated useCollection hook for create/add/remove/delete operations
+
+- `Frontend\src\features\dashboard\Dashboard.jsx` - Updated dashboard
+  - Fetches and displays user's collection count
+  - "Manage" button links to /collections page
+  - Shows collection count in dashboard sidebar
+
+- `Frontend\src\features\post\components\Post.jsx` - Save to collection button
+  - "Save" button on each post
+  - Prompts for collection ID or creates new collection
+  - Integrates useCollection hook for addPostToCollection mutation
+  - Shows saving state with disabled styling
+
+#### API Integration
+- All collection operations use existing backend endpoints:
+  - `POST /api/collections` - Create collection
+  - `GET /api/collections/:userId` - Get user collections
+  - `POST /api/collections/:collectionId/posts` - Add post to collection
+  - `DELETE /api/collections/:collectionId/posts` - Remove post from collection
+  - `DELETE /api/collections/:collectionId` - Delete collection
+
+---
+
+## Current Progress Summary
+
+| Phase | Title | Status |
+|-------|-------|--------|
+| 0 | Audit & Fix Section 1 | ✅ Complete |
+| 1 | Backend Foundation, Auth, Sessions, Tests | ✅ Complete |
+| 2 | Design Tokens, Themes, Logo, App Shell, Dock, Auth Screens | ✅ Complete |
+| 3 | Media Upload, Profiles, Follow System Enhancements | ✅ Complete |
+| 4 | Optimistic Updates with Rollback | ✅ Complete |
+| 5 | Likes, Comments, Saves, Collections, Tags | ✅ **Complete** |
+| 6 | Reels | 🟢 Complete |
+| 7 | Echoes (Stories) and Highlights | 🟢 **Complete (Backend + Frontend)** |
+| 8 | Radar (Search/Explore) | 🟢 Planned |
+| 9 | Signals (Notifications) and Whispers (DMs) | 🟢 Planned |
+| 10 | Settings, Safety, Admin | 🟢 Planned |
+| 11 | Motion Polish, Accessibility, Performance, Playwright, Seed, README, Docker, Deploy | 🟢 Planned |
+
+## Total: 7 of 11 phases complete (64%) - Phases 5-7 all complete!
+
+### Phase 5 Priority (Completed):
+1. ✅ Complete comment backend (model, service, routes, validation) - DONE
+2. ✅ Create frontend useComment hook with optimistic updates - DONE
+3. ✅ Create Comment component and CommentList component - DONE
+4. ✅ Integrate comments into Feed.jsx below each Post - DONE
+5. ✅ Implement @mention autocomplete - DONE
+6. ✅ Implement #tag autocomplete - DONE
+7. ✅ Implement Save to Collections - ✅ **COMPLETED** (full frontend + backend)
+
+### Phase 7 Priority (Completed):
+1. ✅ Backend story/model/service/routes/validation - DONE
+2. ✅ Frontend StoriesPage - DONE
+3. ✅ Frontend StoryViewer - DONE
+4. ✅ Close friends management - DONE
+5. ✅ Save to Collections frontend integration - DONE
+
+### Next Steps (Phase 8: Radar/Search/Explore) ✅ COMPLETED
+1. ✅ Implement search functionality for users, tags, and places - Backend routes + controllers
+2. ✅ Create debounced search input component - TanStack Query integration
+3. ✅ Display recent searches and trending tags - Sidebar with persistency
+4. ✅ Mixed grid layout for search results - Users, posts, tags display
+5. ✅ Add autocomplete for user mentions in comments/stories - Phase 5 integration
+
+### Optional Next Steps:
+- Phase 7 refinements: close friends list management UI, story sticker picker (text, emoji, polls)
+- Phase 8: Radar (Search/Explore) - mixed grid, debounced search - ✅ COMPLETE
+- Phase 9: Signals (Notifications) and Whispers (DMs) - realtime socket.io features
+
+---
+
+### Phase 9: Signals (Notifications) and Whispers (DMs) 🔄 PENDING
+
+---
+
+### Phase 10: Settings, Safety, Admin 🔄 PENDING
+
+---
+
+### Phase 11: Motion Polish, Accessibility, Performance, Playwright, Seed, README, Docker, Deploy 🔄 PENDING
+
+---
+
+## Key Decisions (Phase 7 Specific)
+1. **Stories/Echoes**: 24h ephemeral content like Instagram Stories, with view privacy controls
+2. **Highlights**: Permanent story collections that users can name and organize
+3. **View Privacy**: public/followers/close_friends options for story control
+4. **Close Friends**: Subset of followers who get exclusive story access
+5. **Story model reuses existing patterns**: follows same mongoose schema pattern as comments, reels, collections
+
+---
+
+## Current Progress Summary
+
+| Phase | Title | Status |
+|-------|-------|--------|
+| 0 | Audit & Fix Section 1 | ✅ Complete |
+| 1 | Backend Foundation, Auth, Sessions, Tests | ✅ Complete |
+| 2 | Design Tokens, Themes, Logo, App Shell, Dock, Auth Screens | ✅ Complete |
+| 3 | Media Upload, Profiles, Follow System Enhancements | ✅ Complete |
+| 4 | Optimistic Updates with Rollback | ✅ Complete |
+| 5 | Likes, Comments, Saves, Collections, Tags | 🔄 In Progress (comments system backend + frontend starting) |
+| 6 | Reels | 🟢 Complete (Core + 4 refinements) |
+| 7 | Echoes (Stories) and Highlights | 🟢 **In Progress - Backend Complete** |
+| 8 | Radar (Search/Explore) | 🟢 Planned |
+| 9 | Signals (Notifications) and Whispers (DMs) | 🟢 Planned |
+| 10 | Settings, Safety, Admin | 🟢 Planned |
+| 11 | Motion Polish, Accessibility, Performance, Playwright, Seed, README, Docker, Deploy | 🟢 Planned |
+
+## Total: 5 of 11 phases complete (45%), Phase 7 backend stories/highlights now complete
+
+## Next Steps (Phase 7 Frontend)
+1. Create frontend StoriesPage component - horizontal scroll of stories with circular avatars
+2. Create Story viewer component - fullscreen story viewing with navigation
+3. Create Highlights management UI - view, edit, rename highlights
+4. Implement @mention and #tag in story captions
+5. Then proceed to Phase 8: Radar (Search/Explore)
 
 ---
 

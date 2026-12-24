@@ -78,6 +78,7 @@ const profileRouter = require('./routes/profile.route');
 const commentRouter = require('./routes/comment.route');
 const collectionRouter = require('./routes/collection.route');
 const reelRouter = require('./routes/reel.route');
+const storyRouter = require('./routes/story.route');
 
 // Health check endpoint (no rate limit, no auth)
 app.get('/health', (_req, res) => {
@@ -100,8 +101,11 @@ app.use('/api/profile', profileRouter);
 app.use('/api/comments', commentRouter);
 app.use('/api/collections', collectionRouter);
 app.use('/api/reels', reelRouter);
+app.use('/api/stories', storyRouter);
+app.use('/api/search', searchRouter);
+const searchRouter = require('./routes/search.route');
 
-// Unknown route -> 404 envelope
+	// Unknown route -> 404 envelope
 app.use(notFoundHandler);
 
 // Central error handler (must be last, 4 args)

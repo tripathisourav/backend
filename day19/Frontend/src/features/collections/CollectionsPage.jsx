@@ -1,11 +1,13 @@
 import { useQuery } from '@tanstack/react-query'
 import { useEffect } from 'react'
-import { useAuth } from '../../hooks/useAuth.js'
-import { apiError } from '../../shared/utils/apiError.js'
+import { useAuth } from '../../hooks/useAuth'
+import { apiError } from '../../shared/utils/apiError'
+import { showToast, closeToast } from '../../utils/toasts'
+import { useCollection } from './useCollection'
+import Collection from './Collection'
 
 const CollectionsPage = () => {
   const { user, initializing } = useAuth()
-  const navigate = useNavigate()
 
   // Wait for initial session restore
   useEffect(() => {
@@ -60,39 +62,78 @@ const CollectionsPage = () => {
     )
   }
 
-  if (!data?.collections?.length) {
+  const {
+    collections,
+    isCreatingCollection,
+    isAddingPost,
+    isRemovingPost,
+    isDeletingCollection,
+    createCollection,
+    addPostToCollection,
+    removePostFromCollection,
+    deleteCollection,
+    createError,
+    addPostError,
+    removePostError,
+    deleteError,
+  } = useCollection()
+
+  // Handle create collection from this page
+  const handleCreateCollection = async (name, description) => {
+    await createCollection(name, description)
+    closeToast()
+    showToast('Collection created successfully')
+  }
+
+  if (!data?.collections?.length && !isCreatingCollection) {
     return (
       <main style={{ padding: 'var(--space-xl)' }}>
-        <p style={{ textAlign: 'center', color: 'var(--text)', opacity: 0.5 }}>
+        <h2 style={{ color: 'var(--violet)', marginBottom: 'var(--space-md)' }}>
+          Your Collections
+        </h2>
+        <p style={{ color: 'var(--text)', opacity: 0.5, marginBottom: 'var(--space-md)' }}>
           No collections yet. Create your first collection!
         </p>
-        <div style={{ marginTop: 'var(--space-md)', padding: 'var(--space-md)', background: 'var(--surface)', border: '2px solid var(--border-style)', borderRadius: 'var(--radius-controls)' }}>
+        <div style={{ background: 'var(--surface)', border: '2px solid var(--border-style)', borderRadius: 'var(--radius-controls)', padding: 'var(--space-md)' }}>
           <p style={{ margin: 0, color: 'var(--text)' }}>You haven't created any collections yet.</p>
+        </div>
+        <div style={{ marginTop: 'var(--space-md)' }}>
+          <button
+            onClick={() => handleCreateCollection('New Collection', '')}
+            style={{
+              width: '100%',
+              padding: 'var(--space-sm) var(--space-md)',
+              fontSize: '0.875rem',
+              background: 'var(--violet)',
+              color: 'white',
+              border: 'none',
+              borderRadius: 'var(--radius-controls)',
+              cursor: 'pointer',
+            }}
+          >
+            Create First Collection
+          </button>
         </div>
       </main>
     )
   }
 
   return (
-    <main style={{ width: '100%', padding: 'var(--space-lg)' }}>
-      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(300px, 1fr))', gap: 'var(--space-md)' }}>
-        {data.collections.map((collection) => (
-          <div key={collection._id} style={{ background: 'var(--surface)', borderRadius: 'var(--radius-panels)', padding: 'var(--space-md)', boxShadow: 'var(--shadow-sm)', border: '1px solid var(--border-style)' }}>
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 'var(--space-sm)' }}>
-              <h3 style={{ fontSize: '0.875rem', color: 'var(--violet)', fontWeight: 500 }}>
-                {collection.name}
-              </h3>
-              <span style={{ fontSize: '0.75rem', color: 'var(--text)', opacity: 0.6 }}>
-                {collection.postCount} posts
-              </span>
-            </div>
-            <p style={{ fontSize: '0.75rem', color: 'var(--text)', opacity: 0.6, marginBottom: 'var(--space-sm)' }}>
-              {collection.description || 'No description'}
+    <main style={{ padding: 'var(--space-lg)' }}>
+      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 'var(--space-lg)' }}>
+        <h2 style={{ color: 'var(--violet)', fontSize: '1.5rem' }}>
+          Your Collections
+        </h2>
+        <div style={{ }}>
+          {isCreatingCollection && (
+            <p style={{ color: 'var(--violet)', fontSize: '0.875rem' }}>
+              Creating collection…
             </p>
+          )}
+          {!isCreatingCollection && (
             <button
+              onClick={() => handleCreateCollection('New Collection', '')}
               style={{
-                width: '100%',
-                marginTop: 'var(--space-sm)',
                 padding: 'var(--space-sm) var(--space-md)',
                 fontSize: '0.875rem',
                 background: 'var(--violet)',
@@ -100,15 +141,59 @@ const CollectionsPage = () => {
                 border: 'none',
                 borderRadius: 'var(--radius-controls)',
                 cursor: 'pointer',
-                textAlign: 'left',
               }}
-              onClick={() => navigate(`/collections/${collection._id}`, { replace: true }) }
             >
-              View Collection
+              Create Collection
             </button>
-          </div>
-        ))}
+          }}
+        </div>
       </div>
+
+      {isLoading && (
+        <div style={{ padding: 'var(--space-md)', textAlign: 'center', color: 'var(--text)' }}>
+          Loading collections…
+        </div>
+      )}
+
+      {error && (
+        <div style={{ padding: 'var(--space-md)', color: 'var(--pulse)' }}>
+          Error loading collections: {apiError(error).message}
+        </div>
+      )}
+
+      {!data?.collections?.length && isCreatingCollection && (
+        <div style={{ padding: 'var(--space-md)', textAlign: 'center', color: 'var(--text)' }}>
+          Creating your first collection…
+        </div>
+      )}
+
+      {data.collections.length > 0 && (
+        <div style={{
+          display: 'grid',
+          gridTemplateColumns: 'repeat(auto-fill, minmax(300px, 1fr))',
+          gap: 'var(--space-md)',
+        }}>
+          {data.collections.map((collection) => (
+            <Collection
+              key={collection._id}
+              collectionId={collection._id}
+              collections={collections}
+            />
+          ))}
+        </div>
+      )}
+
+      {/* Show empty state when no collections */}
+      {data.collections.length === 0 && !isCreatingCollection && (
+        <div style={{ padding: 'var(--space-lg)', textAlign: 'center' }}>
+          <p style={{ color: 'var(--text)', opacity: 0.5 }}>
+            No collections yet. Create your first collection!
+          </p>
+          <div style={{ marginTop: 'var(--space-md)', background: 'var(--surface)', border: '2px solid var(--border-style)', borderRadius: 'var(--radius-controls)', padding: 'var(--space-md)' }}>
+            <p style={{ margin: 0, color: 'var(--text)' }}>You haven't created any collections yet.</p>
+          </div>
+        </div>
+      )}
     </main>
   )
 }

@@ -1,0 +1,40 @@
+const { z } = require('zod');
+
+// Create story schema
+const createStorySchema = z.object({
+    mediaUrl: z.string({ message: 'Media URL is required' }).url('Must be a valid URL'),
+    mediaType: z.enum(['image', 'video'], { message: 'Media type must be image or video' }),
+    caption: z.string().trim().max(300, 'Caption must be at most 300 characters').optional(),
+    viewPrivacy: z.enum(['public', 'followers', 'close_friends'], {
+        message: 'View privacy must be public, followers, or close_friends',
+    }).optional(),
+});
+
+// Update story schema (partial)
+const updateStorySchema = z.object({
+    caption: z.string().trim().max(300, 'Caption must be at most 300 characters').optional(),
+    isMuted: z.boolean().optional(),
+});
+
+// Create highlight schema
+const createHighlightSchema = z.object({
+    name: z.string().trim().min(1, 'Highlight name cannot be empty').max(50, 'Highlight name must be at most 50 characters'),
+});
+
+// Add story to highlight schema
+const addStoryToHighlightSchema = z.object({
+    storyId: z.string().trim().regex(/^[0-9a-fA-F]{24}$/, 'Invalid story ID format'),
+});
+
+// Update highlight schema
+const updateHighlightSchema = z.object({
+    name: z.string().trim().min(1, 'Highlight name cannot be empty').max(50, 'Highlight name must be at most 50 characters').optional(),
+});
+
+module.exports = {
+    createStorySchema,
+    updateStorySchema,
+    createHighlightSchema,
+    addStoryToHighlightSchema,
+    updateHighlightSchema,
+};

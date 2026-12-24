@@ -1,12 +1,33 @@
 import { useAuth } from '../features/auth/hooks/useAuth.js';
 import { useNavigate } from 'react-router';
 import { apiError } from '../shared/utils/apiError.js';
+import { useQuery } from '@tanstack/react-query';
+import { useCollection } from '../collections/useCollection';
 
 const Dashboard = () => {
   const { user, initializing } = useAuth();
   const navigate = useNavigate();
 
   // Wait for initial session restore to complete
+  useEffect(() => {
+    if (initializing) return
+  }, [initializing])
+
+  // Fetch user's collections for dashboard
+  const { data: collections = [], isLoading } = useQuery({
+    queryKey: ['dashboard-collections', user._id],
+    queryFn: async () => {
+      const response = await fetch(`/api/collections/${user._id}`, {
+        credentials: 'include',
+      })
+      if (!response.ok) {
+        throw new Error('Failed to load collections')
+      }
+      return response.json()
+    },
+    enabled: !!user,
+  })
+
   if (initializing) {
     return (
       <main style={{ minHeight: '100vh', display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', padding: 'var(--space-xl)' }}>
@@ -67,8 +88,31 @@ const Dashboard = () => {
           </div>
 
           <div style={{ background: 'var(--surface)', borderRadius: var(--radius-panels), padding: 'var(--space-md)', boxShadow: 'var(--shadow-sm)' }}>
-            <h3 style={{ fontSize: '0.875rem', color: 'var(--ecto)', marginBottom: 'var(--space-sm)' }}>Collections</h3>
-            <p>View your saved collections</p>
+            <h3 style={{ fontSize: '0.875rem', color: 'var(--violet)', marginBottom: 'var(--space-sm)' }}>Collections</h3>
+            {collections.length > 0 ? (
+              <p style={{ fontSize: '0.875rem', color: 'var(--text)', margin: '0' }}>
+                {collections.length} collection{s collections.length > 1 ? 's' : ''}
+              </p>
+            ) : (
+              <p style={{ fontSize: '0.875rem', color: 'var(--text)', margin: '0' }}>
+                No collections yet
+              </p>
+            )}
+            <button
+              onClick={() => navigate('/collections')}
+              style={{
+                marginTop: 'var(--space-xs)',
+                padding: 'var(--space-xs) var(--space-md)',
+                fontSize: '0.75rem',
+                background: 'var(--void)',
+                color: 'var(--violet)',
+                border: '1px solid var(--violet)',
+                borderRadius: 'var(--radius-controls)',
+                cursor: 'pointer',
+              }}
+            >
+              Manage
+            </button>
           </div>
         </div>
       </section>

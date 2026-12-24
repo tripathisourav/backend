@@ -58,6 +58,13 @@ const userSchema = new mongoose.Schema({
         enum: ['user', 'admin', 'moderator'],
         default: 'user',
     },
+    // Close friends list - users who can view close-friends-only stories
+    closeFriends: [
+        {
+            type: mongoose.Schema.Types.ObjectId,
+            ref: 'instaUsers',
+        },
+    ],
     // Counters updated via $inc only when edge writes happen
     counters: {
         postsCount: { type: Number, default: 0 },

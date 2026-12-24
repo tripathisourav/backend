@@ -1,6 +1,7 @@
 import { useGSAP } from '@gsap/react'
 import { LikeCounter } from './LikeCounter.jsx'
 import { usePost } from '../hook/usePost.js'
+import { useCollection } from '../../collections/useCollection'
 
 const Post = ({ post }) => {
   const { handleLikePost, handleUnlikePost, isLiked } = usePost()
@@ -99,6 +100,8 @@ const Post = ({ post }) => {
           {post.caption || 'No caption'}
         </h3>
 
+        const { addPostToCollection, isAddingPost } = useCollection()
+
         <div style={{ display: 'flex', alignItems: 'center', marginTop: 'var(--space-xs)' }}>
           <LikeCounter
             isLiked={isLiked}
@@ -116,19 +119,40 @@ const Post = ({ post }) => {
               marginLeft: 'var(--space-sm)',
               padding: 'var(--space-sm) var(--space-md)',
               fontSize: '0.875rem',
-              background: 'var(--ecto)',
+              background: 'var(--violet)',
               color: 'white',
               border: 'none',
               borderRadius: 'var(--radius-controls)',
               cursor: 'pointer',
+              '&:hover': {
+                backgroundColor: '#6543e7',
+              },
             }}
             onClick={() => {
-              // TODO: Save to collection - will be implemented with collection service
-              // navigate('/collections')  // Will navigate to collections page
+              // Save post to collection - prompt for collection ID or create new
+              if (confirm('Save this post to a collection?')) {
+                const collectionId = prompt('Enter collection ID to save to, or leave blank to create new')
+                if (collectionId) {
+                  addPostToCollection(collectionId, post._id.toString())
+                } else {
+                  // Create new collection and add post
+                  const name = prompt('Enter new collection name')
+                  if (name) {
+                    // Need to create collection first, then add post
+                    // This would require a more complex flow - for now, just alert
+                    alert(`Would create collection "${name}" and save post`)
+                  }
+                }
+              }
             }}
+            disabled={isAddingPost}
+            title={isAddingPost ? 'Saving...' : 'Save to collection'}
           >
-            Save
+            {isAddingPost ? 'Saving…' : 'Save'}
           </button>
+          {isAddingPost && (
+            <span style={{ marginLeft: 'var(--space-sm)', color: 'var(--violet)', fontSize: '0.75rem' }}>Saving...</span>
+          )}
         </div>
       </div>
     </div>
