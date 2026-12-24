@@ -1,5 +1,7 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useRef } from 'react';
 import { useQuery } from '@tanstack/react-query';
+import { useNavigate } from 'react-router-dom';
+import { useAuth } from '../../../contexts/AuthContext';
 
 // Theme hook - manage light/dark/system with localStorage persistence
 // This is a standalone hook that can be used anywhere
@@ -44,6 +46,29 @@ function useTheme() {
 // AppShell - floating bottom dock with navigation
 const AppShell = ({ children }) => {
     const { setTheme } = useTheme();
+    const [unreadCount, setUnreadCount] = useState(0);
+    const [showMenu, setShowMenu] = useState(false);
+    const navigate = useNavigate();
+    const { user } = useAuth();
+
+    // Fetch unread count on mount
+    useEffect(() => {
+        const fetchUnreadCount = async () => {
+            try {
+                const response = await fetch('/api/notifications?onlyUnread=true', {
+                    credentials: 'include',
+                });
+                if (response.ok) {
+                    const data = await response.json();
+                    setUnreadCount(data.unreadCount || 0);
+                }
+            } catch (error) {
+                console.error('Error fetching unread count:', error);
+            }
+        };
+
+        fetchUnreadCount();
+    }, []);
 
     return (
         <div>
@@ -68,6 +93,64 @@ const AppShell = ({ children }) => {
                     >
                         {theme === 'dark' ? ☀️ : 🌙}
                     </button>
+
+                    {/* User menu */}
+                    <div style={{ display: 'flex', alignItems: 'center', gap: 'var(--space-sm)' }}>
+                        {user ? (
+                          <div
+                            onClick={() => setShowMenu(true)}
+                            style={{ cursor: 'pointer', color: 'var(--text)' }}
+                          >
+                            <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                              <path d="M20 21v2a2 2 0 0 1-2 2H10a2 2 0 0 1-2-2v-2"></path>
+                              <circle cx="10" cy="7" r="4"></circle>
+                              <line x1="9" y1="20" x2="15" y2="20"></line>
+                              <line x1="12" y1="4" x2="12" y2="14"></line>
+                            </svg>
+                          </div>
+                        ) : (
+                          <button
+                            onClick={() => navigate('/login')}
+                            style={{ color: 'var(--text)' }}
+                          >
+                            Sign In
+                          </button>
+                        )}
+                    </div>
+
+                    {/* Settings/Logout dropdown menu */}
+                    {user && showMenu && (
+                      <div
+                        style={{
+                          position: 'absolute',
+                          right: 0,
+                          top: 'calc(100% + var(--space-sm))',
+                          background: 'var(--surface)',
+                          borderRadius: 'var(--radius-panels)',
+                          padding: 'var(--space-md)',
+                          minWidth: '160px',
+                          boxShadow: 'var(--shadow-md)',
+                          marginTop: 'var(--space-xs)',
+                          zIndex: 100,
+                        }}
+                      >
+                        <Button
+                          variant="ghost"
+                          style={{ width: '100%', textAlign: 'left', marginBottom: 'var(--space-sm)' }}
+                          onClick={() => navigate('/settings')}
+                        >
+                          Settings
+                        </Button>
+                        <Button
+                          variant="ghost"
+                          style={{ width: '100%', textAlign: 'left' }}
+                          onClick={() => navigate('/logout')}
+                        >
+                          Logout
+                        </Button>
+                      </div>
+                    )}
+                  </div>
                 </div>
             </header>
 
@@ -105,6 +188,17 @@ const AppShell = ({ children }) => {
                         <polyline points="17 3 7 12 17 21"></polyline>
                     </svg>
                     Messages
+                </button>
+                <button className="btn btn-secondary" style={{ padding: 'var(--space-sm) var(--space-lg)', fontSize: '0.875rem', position: 'relative' }}>
+                    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                        <circle cx="12" cy="12" r="10"></circle>
+                        <path d="M8 14s1.5 2 4 2 4-2 4-2"></path>
+                        <line x1="9" y1="9" x2="9" y2="13"></line>
+                        <line x1="15" y1="9" x2="15" y2="13"></line>
+                    </svg>
+                    <span className="notification-badge" style={{ position: 'absolute', top: '2px', right: '2px', minWidth: '14px', height: '14px', background: 'var(--violet)', color: 'var(--void)', fontSize: '0.5rem', fontWeight: 600, borderRadius: '50%', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+                        {unreadCount || 0}
+                    </span>
                 </button>
             </footer>
         </div>

@@ -3,11 +3,16 @@ const cookieParser = require('cookie-parser');
 const cors = require('cors');
 const helmet = require('helmet');
 const rateLimit = require('express-rate-limit');
+const http = require('http');
 
 const { notFoundHandler, errorHandler } = require('./middlewares/error.middleware');
 const { requestLogger } = require('./middlewares/requestLogger.middleware');
+const { initSocket } = require('./sockets');
 
 const app = express();
+
+// Create HTTP server for socket.io integration
+const server = http.createServer(app);
 
 // Trust proxy for correct IP behind reverse proxy (nginx, Vercel, etc.)
 app.set('trust proxy', 1);
@@ -79,6 +84,21 @@ const commentRouter = require('./routes/comment.route');
 const collectionRouter = require('./routes/collection.route');
 const reelRouter = require('./routes/reel.route');
 const storyRouter = require('./routes/story.route');
+const searchRouter = require('./routes/search.route');
+const notificationRouter = require('./routes/notification.route');
+const messageRouter = require('./routes/message.route');
+
+app.use('/api/auth', authLimiter, authRouter);
+app.use('/api/post', postRouter);
+app.use('/api/users', userRouter);
+app.use('/api/profile', profileRouter);
+app.use('/api/comments', commentRouter);
+app.use('/api/collections', collectionRouter);
+app.use('/api/reels', reelRouter);
+app.use('/api/stories', storyRouter);
+app.use('/api/notifications', notificationRouter);
+app.use('/api/messages', messageRouter);
+app.use('/api/search', searchRouter);
 
 // Health check endpoint (no rate limit, no auth)
 app.get('/health', (_req, res) => {
@@ -95,20 +115,15 @@ app.get('/health', (_req, res) => {
 
 // Apply auth limiter to auth routes
 app.use('/api/auth', authLimiter, authRouter);
-app.use('/api/post', postRouter);
-app.use('/api/users', userRouter);
-app.use('/api/profile', profileRouter);
-app.use('/api/comments', commentRouter);
-app.use('/api/collections', collectionRouter);
-app.use('/api/reels', reelRouter);
-app.use('/api/stories', storyRouter);
-app.use('/api/search', searchRouter);
-const searchRouter = require('./routes/search.route');
 
-	// Unknown route -> 404 envelope
+// Initialize Socket.io with authentication
+initSocket(server);
+
+// Unknown route -> 404 envelope
 app.use(notFoundHandler);
 
 // Central error handler (must be last, 4 args)
 app.use(errorHandler);
 
-module.exports = app;
+// Export server for socket.io
+module.exports = { app, server };

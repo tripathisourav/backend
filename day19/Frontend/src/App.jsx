@@ -8,6 +8,7 @@ import { ReelsPage } from './features/reels/ReelsPage.jsx'
 import { StoriesPage } from './features/stories/StoriesPage.jsx'
 import { StoryViewer } from './features/stories/StoryViewer.jsx'
 import { SearchPage } from './features/search/SearchPage'
+import { MessagesPage } from './features/messages/MessagesPage.jsx'
 import { ProtectedRoute } from './features/auth/components/ProtectedRoute.jsx'
 import { GuestRoute } from './features/auth/components/GuestRoute.jsx'
 import { AppShell } from './features/shared/app-shell.jsx'
@@ -69,6 +70,14 @@ const router = createBrowserRouter([
     element: (
       <ProtectedRoute>
         <SearchPage />
+      </ProtectedRoute>
+    ),
+  },
+  {
+    path: '/messages',
+    element: (
+      <ProtectedRoute>
+        <MessagesPage />
       </ProtectedRoute>
     ),
   },

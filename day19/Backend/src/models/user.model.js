@@ -22,6 +22,12 @@ const userSchema = new mongoose.Schema({
         required: [true, 'password is required'],
         select: false,
     },
+    passwordChangedAt: {
+        type: Date,
+    },
+    refreshToken: {
+        type: String,
+    },
     name: {
         type: String,
         trim: true,

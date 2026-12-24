@@ -114,6 +114,26 @@ const Dashboard = () => {
               Manage
             </button>
           </div>
+
+          <div style={{ background: 'var(--surface)', borderRadius: var(--radius-panels), padding: 'var(--space-md)', boxShadow: 'var(--shadow-sm)' }}>
+            <h3 style={{ fontSize: '0.875rem', color: 'var(--violet)', marginBottom: 'var(--space-sm)' }}>Settings</h3>
+            <p>Account security and preferences</p>
+            <button
+              onClick={() => navigate('/settings')}
+              style={{
+                marginTop: 'var(--space-xs)',
+                padding: 'var(--space-xs) var(--space-md)',
+                fontSize: '0.75rem',
+                background: 'var(--void)',
+                color: 'var(--violet)',
+                border: '1px solid var(--violet)',
+                borderRadius: 'var(--radius-controls)',
+                cursor: 'pointer',
+              }}
+            >
+              Open Settings
+            </button>
+          </div>
         </div>
       </section>
     </main>
