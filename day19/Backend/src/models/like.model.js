@@ -7,8 +7,11 @@ const likeSchema = new mongoose.Schema({
         required: [true, "post id is required for creating a like"] 
     },
     user: {
-        type: String,
-        required: [true, "username is required for creating a like"]
+        // Pehle ye String tha (username/hex id) - ab proper ObjectId ref hai taki
+        // populate/aggregation/joins ho sakein. Purane docs migration script convert karta hai.
+        type: mongoose.Schema.Types.ObjectId,
+        ref: "instaUsers",
+        required: [true, "user id is required for creating a like"]
     }
 }, { timestamps: true })
 

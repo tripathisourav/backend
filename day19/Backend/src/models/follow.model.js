@@ -26,6 +26,9 @@ const followSchema = new mongoose.Schema({
 
 followSchema.index({ follower: 1, following: 1 }, { unique: true }) // isse ye hoga ki ek user ek dusre user ko sirf ek baar hi follow kr payega.
 
+// pending requests list ke liye (following + status filter)
+followSchema.index({ following: 1, status: 1 })
+
 const followModel = mongoose.model("follows", followSchema)
 
 module.exports = followModel

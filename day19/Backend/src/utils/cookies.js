@@ -1,0 +1,62 @@
+// Auth cookie ke options ek hi jagah rakhte hain taki register/login/logout same flags lagayein.
+
+const AUTH_COOKIE_NAME = 'token';           // Short-lived access token (1 day)
+const REFRESH_COOKIE_NAME = 'refreshToken'; // Rotating refresh token (30 days)
+
+const AUTH_COOKIE_MAX_AGE_MS = 24 * 60 * 60 * 1000;      // 1 day
+const REFRESH_COOKIE_MAX_AGE_MS = 30 * 24 * 60 * 60 * 1000; // 30 days
+
+function getAuthCookieOptions() {
+    return {
+        httpOnly: true,                 // JS se cookie read nahi ho sakti -> XSS me token leak nahi hota
+        sameSite: 'lax',                // CSRF protection for cross-site requests
+        secure: process.env.NODE_ENV === 'production', // Production me sirf HTTPS par bhejo
+        path: '/',
+        maxAge: AUTH_COOKIE_MAX_AGE_MS,
+    };
+}
+
+function getRefreshCookieOptions() {
+    return {
+        httpOnly: true,
+        sameSite: 'lax',
+        secure: process.env.NODE_ENV === 'production',
+        path: '/api/auth/refresh', // Refresh token sirf refresh endpoint par jata hai
+        maxAge: REFRESH_COOKIE_MAX_AGE_MS,
+    };
+}
+
+function setAuthCookie(res, token) {
+    res.cookie(AUTH_COOKIE_NAME, token, getAuthCookieOptions());
+}
+
+function setRefreshCookie(res, token) {
+    res.cookie(REFRESH_COOKIE_NAME, token, getRefreshCookieOptions());
+}
+
+function clearAuthCookie(res) {
+    const { maxAge, ...clearOptions } = getAuthCookieOptions();
+    res.clearCookie(AUTH_COOKIE_NAME, clearOptions);
+}
+
+function clearRefreshCookie(res) {
+    const { maxAge, ...clearOptions } = getRefreshCookieOptions();
+    res.clearCookie(REFRESH_COOKIE_NAME, clearOptions);
+}
+
+function clearAllAuthCookies(res) {
+    clearAuthCookie(res);
+    clearRefreshCookie(res);
+}
+
+module.exports = {
+    AUTH_COOKIE_NAME,
+    REFRESH_COOKIE_NAME,
+    AUTH_COOKIE_MAX_AGE_MS,
+    REFRESH_COOKIE_MAX_AGE_MS,
+    setAuthCookie,
+    setRefreshCookie,
+    clearAuthCookie,
+    clearRefreshCookie,
+    clearAllAuthCookies,
+};

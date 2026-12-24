@@ -1,163 +1,243 @@
 // controllers/auth.controller.js
-// 1. registerController -> for registering a user
-// 2. loginController -> for logging in a user
-// 3. getMeController -> for getting the details of the logged in user
+// 1. registerController -> naya user banao aur cookie me JWT set karo
+// 2. loginController    -> email ya username se login karo
+// 3. getMeController    -> logged in user ka data (frontend refresh par session restore karta hai)
+// 4. refreshController  -> rotating refresh token se naya access + refresh token banao
+// 5. logoutController   -> current session delete karo, cookies clear karo
+// 6. logoutAllController-> saare sessions delete karo, cookies clear karo
 
 const userModel = require('../models/user.model');
-// const crypto = require('crypto')
-const jwt = require('jsonwebtoken')
-const bcrypt = require('bcryptjs')
+const sessionModel = require('../models/session.model');
+const jwt = require('jsonwebtoken');
+const bcrypt = require('bcryptjs');
+const { ApiError } = require('../common/ApiError');
+const { asyncHandler } = require('../common/asyncHandler');
+const { sendSuccess } = require('../common/response');
+const {
+    setAuthCookie,
+    setRefreshCookie,
+    clearAllAuthCookies,
+} = require('../utils/cookies');
 
-async function registerController(req, res) {
-    const { username, email, password, bio, profileImage } = req.body;
+const BCRYPT_ROUNDS = 12;
+const ACCESS_TOKEN_TTL = '1d';   // 1 day
+const REFRESH_TOKEN_TTL = '30d'; // 30 days
 
-    // const isUserExistsByEmail = await userModel.findOne({email})
+// Sirf wahi fields bhejo jo client ko chahiye. password/hash kabhi response me nahi jata.
+function toSelfUser(user) {
+    return {
+        _id: user._id,
+        username: user.username,
+        email: user.email,
+        name: user.name ?? '',
+        bio: user.bio ?? '',
+        avatar: user.avatar,
+        isPrivate: user.isPrivate,
+        isVerified: user.isVerified,
+        counters: user.counters,
+        settings: user.settings,
+    };
+}
 
-    // if(isUserExistsByEmail){
-    //     return res.status(409).json({
-    //         message: "user already exists with same email"
-    //     })
-    // }
+function signAccessToken(user) {
+    return jwt.sign(
+        {
+            id: String(user._id),
+            username: user.username,
+        },
+        process.env.JWT_SECRET,
+        { expiresIn: ACCESS_TOKEN_TTL }
+    );
+}
 
+function signRefreshToken(user, sessionId) {
+    return jwt.sign(
+        {
+            id: String(user._id),
+            sid: String(sessionId), // Session ID for rotation tracking
+        },
+        process.env.JWT_REFRESH_SECRET || process.env.JWT_SECRET,
+        { expiresIn: REFRESH_TOKEN_TTL }
+    );
+}
 
-    // const isUserExistsByUsername = await userModel.findOne({username})
+async function createSession(userId, userAgent, ip) {
+    const refreshToken = signRefreshToken({ _id: userId }, new mongoose.Types.ObjectId());
+    const refreshTokenHash = await bcrypt.hash(refreshToken, BCRYPT_ROUNDS);
 
-    // if(isUserExistsByUsername){
-    //     return res.status(409).json({
-    //         message: "user already exists with similar Username"
-    //     })
-    // }
+    const session = await sessionModel.create({
+        user: userId,
+        refreshTokenHash,
+        userAgent: userAgent || '',
+        ip: ip || '',
+        expiresAt: new Date(Date.now() + 30 * 24 * 60 * 60 * 1000),
+    });
 
+    return { session, refreshToken };
+}
 
+const mongoose = require('mongoose');
 
-    const isUserAlreadyExists = await userModel.findOne({
-        $or: [
-            { username },
-            { email }
-        ]
-    })
+const registerController = asyncHandler(async (req, res) => {
+    const { username, email, password, bio } = req.validated.body;
 
-    if (isUserAlreadyExists) {
-        return res.status(409).json({
-            message: `user already exists ${isUserAlreadyExists.email === email ? "with similar email" : "with similar username"}`
-            // user: isUserAlreadyExists
-        })
+    const existingUser = await userModel
+        .findOne({ $or: [{ username }, { email }] })
+        .select('username email')
+        .lean();
+
+    if (existingUser) {
+        const fields = existingUser.username === username
+            ? { username: 'This username is already taken' }
+            : { email: 'An account already exists with this email' };
+
+        throw ApiError.conflict('An account with these details already exists', fields);
     }
-
 
     const user = await userModel.create({
         username,
         email,
         bio,
-        profileImage,
-        // password: crypto.createHash('md5').update(password).digest('hex')
-        password: await bcrypt.hash(password, 10) // salt -> 10 layers of hashing
-    })
+        password: await bcrypt.hash(password, BCRYPT_ROUNDS),
+    });
 
+    // Create session and set both cookies
+    const { session, refreshToken } = await createSession(
+        user._id,
+        req.get('user-agent'),
+        req.ip
+    );
 
-    const token = jwt.sign(
-        {
-            id: user._id,
-            username: user.username
-        },
-        process.env.JWT_SECRET, { expiresIn: '1d' }
-    )
+    setAuthCookie(res, signAccessToken(user));
+    setRefreshCookie(res, refreshToken);
 
-    res.cookie("token", token)
+    sendSuccess(res, { user: toSelfUser(user) }, 201);
+});
 
-    res.status(201).json({
-        message: "User registered successfully",
-        user: {
-            email: user.email,
-            username: user.username,
-            bio: user.bio,
-            profileImage: user.profileImage
-        }
-    })
-}
+const loginController = asyncHandler(async (req, res) => {
+    const { identifier, email, username, password } = req.validated.body;
 
+    const loginId = (identifier || email || username).trim();
+    const isEmail = loginId.includes('@');
 
-async function loginController(req, res) {
-    const { username, email, password } = req.body;
-
-
-    // const { username: a, email: undefined, password: test } agar email diya toh
-
-    const user = await userModel.findOne({
-        $or: [
-            {
-                username: username /* a */
-                // ye query chalegi kyoki kisi user ki email undefined hogi nhi database mein jo woh search karega toh woh bs name dekega user exists with this name or not
-            }, // username de rha ho toh username ke basis pe dhudh aayo
-            {
-                email: email /* undefined */
-            } // email de rha ho toh email ke basis pe dhudh lo
-        ]
-    }).select("+password") // password field ko explicitly select kr rhe hai kyuki hmne user model me password field ka select:false kr diya tha taki by default password field select na ho jab bhi hum user data query kare database se. lekin login ke time pe hme password field ka data chahiye hota hai user ko authenticate karne ke liye isliye yaha pe explicitly password field ko select kr rhe hai taki hme login ke time pe password field ka data mil jaye.
+    const user = await userModel
+        .findOne(isEmail ? { email: loginId.toLowerCase() } : { username: loginId.toLowerCase() })
+        .select('+password');
 
     if (!user) {
-        return res.status(404).json({
-            message: "user not found"
-        })
+        throw ApiError.unauthorized('Invalid email/username or password');
     }
 
-    const isPasswordValid = await bcrypt.compare(password, user.password)
-
+    const isPasswordValid = await bcrypt.compare(password, user.password);
 
     if (!isPasswordValid) {
-        return res.status(401).json({
-            message: "password invalid"
-        })
+        throw ApiError.unauthorized('Invalid email/username or password');
     }
 
-    const token = jwt.sign(
-        {
-            id: user._id,
-            username: user.username
-        },
-        process.env.JWT_SECRET, { expiresIn: '1d' }
-    )
+    // Create new session (rotating refresh token)
+    const { session, refreshToken } = await createSession(
+        user._id,
+        req.get('user-agent'),
+        req.ip
+    );
 
-    res.clearCookie("token")
+    setAuthCookie(res, signAccessToken(user));
+    setRefreshCookie(res, refreshToken);
 
-    res.cookie("token", token, {
-        httpOnly: true,
-        sameSite: "lax",
-    })
+    sendSuccess(res, { user: toSelfUser(user) });
+});
 
-    // res.cookie("token", token)
+const getMeController = asyncHandler(async (req, res) => {
+    const user = await userModel.findById(req.user.id).lean();
 
-    res.status(200).json({
-        message: "User loggedin successfully",
-        user: {
-            email: user.email,
-            username: user.username,
-            bio: user.bio,
-            profileImage: user.profileImage
+    if (!user) {
+        throw ApiError.unauthorized('Your session is no longer valid, please log in again');
+    }
+
+    sendSuccess(res, { user: toSelfUser(user) });
+});
+
+// POST /api/auth/refresh - Rotating refresh token
+const refreshController = asyncHandler(async (req, res) => {
+    const refreshToken = req.cookies?.refreshToken;
+
+    if (!refreshToken) {
+        throw ApiError.unauthorized('No refresh token, please log in again');
+    }
+
+    let decoded;
+    try {
+        decoded = jwt.verify(refreshToken, process.env.JWT_REFRESH_SECRET || process.env.JWT_SECRET);
+    } catch {
+        throw ApiError.unauthorized('Refresh token expired, please log in again');
+    }
+
+    const { id: userId, sid: sessionId } = decoded;
+
+    // Find session and verify refresh token hash
+    const session = await sessionModel.findById(sessionId);
+    if (!session) {
+        throw ApiError.unauthorized('Session not found, please log in again');
+    }
+
+    const isTokenValid = await bcrypt.compare(refreshToken, session.refreshTokenHash);
+    if (!isTokenValid) {
+        // Token reuse detected - delete all user sessions (security measure)
+        await sessionModel.deleteMany({ user: userId });
+        throw ApiError.unauthorized('Invalid refresh token, please log in again');
+    }
+
+    // Get user
+    const user = await userModel.findById(userId).lean();
+    if (!user) {
+        await sessionModel.deleteMany({ user: userId });
+        throw ApiError.unauthorized('User not found, please log in again');
+    }
+
+    // ROTATE: Create new refresh token, invalidate old one
+    const newRefreshToken = signRefreshToken(user, session._id);
+    const newRefreshTokenHash = await bcrypt.hash(newRefreshToken, BCRYPT_ROUNDS);
+
+    session.refreshTokenHash = newRefreshTokenHash;
+    session.lastUsedAt = new Date();
+    await session.save();
+
+    // Set new cookies
+    setAuthCookie(res, signAccessToken(user));
+    setRefreshCookie(res, newRefreshToken);
+
+    sendSuccess(res, { user: toSelfUser(user) });
+});
+
+// POST /api/auth/logout - Delete current session
+const logoutController = asyncHandler(async (req, res) => {
+    const refreshToken = req.cookies?.refreshToken;
+
+    if (refreshToken) {
+        try {
+            const decoded = jwt.verify(refreshToken, process.env.JWT_REFRESH_SECRET || process.env.JWT_SECRET);
+            await sessionModel.findByIdAndDelete(decoded.sid);
+        } catch {
+            // Token invalid/expired - ignore, just clear cookies
         }
-    })
-}
+    }
 
+    clearAllAuthCookies(res);
+    sendSuccess(res, { message: 'Logged out successfully' });
+});
 
-async function getMeController(req, res) {
-    const user = await userModel.findById(req.user.id)
-
-    res.status(200).json({
-        message: "User found successfully",
-        user: {
-            email: user.email,
-            username: user.username,
-            bio: user.bio,
-            profileImage: user.profileImage
-        }
-    })
-}
+// POST /api/auth/logout-all - Delete all sessions
+const logoutAllController = asyncHandler(async (req, res) => {
+    await sessionModel.deleteMany({ user: req.user.id });
+    clearAllAuthCookies(res);
+    sendSuccess(res, { message: 'Logged out from all devices' });
+});
 
 module.exports = {
     registerController,
     loginController,
-    getMeController
-}
-
-
-
+    getMeController,
+    refreshController,
+    logoutController,
+    logoutAllController,
+};

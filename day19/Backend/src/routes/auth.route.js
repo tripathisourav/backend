@@ -1,37 +1,51 @@
 const express = require('express');
-const authController = require('../controllers/auth.controller')
-const identifyUser = require('../middlewares/post.middleware')
+const authController = require('../controllers/auth.controller');
+const { identifyUser } = require('../middlewares/auth.middleware');
+const { validate } = require('../middlewares/validate.middleware');
+const { registerSchema, loginSchema } = require('../validations/auth.validation');
 
-
-const authRouter = express.Router()
-
-/**
- * register route -> Post /api/auth/register
- */
-
-authRouter.post('/register', authController.registerController)
-
+const authRouter = express.Router();
 
 /**
- * login route -> Post /api/auth/login
+ * @route POST /api/auth/register
+ * @description Naya user banao, cookie me JWT set karo
+ * @access Public
  */
-
-authRouter.post('/login', authController.loginController)
-
+authRouter.post('/register', validate({ body: registerSchema }), authController.registerController);
 
 /**
- * logout route -> Post /api/auth/get-me
- * @desc is route ka use krke frontend apne aap ko authenticate kr skta hai ki wo login hai ya nhi, agar login hai to uska data bhi mil jayega
- * @access private
+ * @route POST /api/auth/login
+ * @description email ya username + password se login
+ * @access Public
  */
+authRouter.post('/login', validate({ body: loginSchema }), authController.loginController);
 
-authRouter.get('/get-me', identifyUser, authController.getMeController)
+/**
+ * @route GET /api/auth/get-me
+ * @description Frontend refresh par session restore karne ke liye current user ka data
+ * @access Private
+ */
+authRouter.get('/get-me', identifyUser, authController.getMeController);
 
+/**
+ * @route POST /api/auth/refresh
+ * @description Rotating refresh token se naya access + refresh token banao
+ * @access Public (uses refresh token cookie)
+ */
+authRouter.post('/refresh', authController.refreshController);
 
+/**
+ * @route POST /api/auth/logout
+ * @description Current session delete karo
+ * @access Private
+ */
+authRouter.post('/logout', identifyUser, authController.logoutController);
+
+/**
+ * @route POST /api/auth/logout-all
+ * @description Saare sessions delete karo (sab devices se logout)
+ * @access Private
+ */
+authRouter.post('/logout-all', identifyUser, authController.logoutAllController);
 
 module.exports = authRouter;
-
-
-// why we don't send password in response when we register a user
-
-// We don’t send the password back in the response after user registration because of core security and privacy principles. Sending it would create unnecessary risk without adding functional value.

@@ -1,173 +1,132 @@
-const followModel = require("../models/follow.model");
-const userModel = require("../models/user.model");
+const followModel = require('../models/follow.model');
+const userModel = require('../models/user.model');
+const { ApiError } = require('../common/ApiError');
+const { asyncHandler } = require('../common/asyncHandler');
+const { sendSuccess } = require('../common/response');
 
+// Follow responses me sirf public fields populate karte hain (email kabhi nahi)
+const PUBLIC_USER_FIELDS = 'username profileImage bio';
 
+// POST /api/users/follow/:userId
+const followUserController = asyncHandler(async (req, res) => {
+    const followerId = req.user.id;
+    const { userId: followingId } = req.validated.params;
 
-
-
-async function followUserController(req, res) {
-
-    try {
-
-        const followerId = req.user.id
-        const followingId = req.params.userId
-
-        if (followerId === followingId) {
-            return res.status(400).json({
-                message: "You cannot follow yourself"
-            })
-        }
-
-        const followee = await userModel.findById(followingId)
-
-        if (!followee) {
-            return res.status(404).json({
-                message: "User not found"
-            })
-        }
-
-        const isAlreadyRequested = await followModel.findOne({
-            follower: followerId,
-            following: followingId
-        })
-
-        if (isAlreadyRequested) {
-            return res.status(409).json({
-                message: "Follow request already exists"
-            })
-        }
-
-        const followRecord = await followModel.create({
-            follower: followerId,
-            following: followingId,
-            status: "pending"
-        })
-
-        res.status(201).json({
-            message: "Follow request sent",
-            follow: followRecord
-        })
-
-    } catch (err) {
-        res.status(500).json({
-            message: "Internal server error",
-            error: err.message
-        })
+    if (followerId === followingId) {
+        throw ApiError.badRequest('You cannot follow yourself');
     }
-}
 
-async function acceptFollowController(req, res) {
-    const followId = req.params.id
+    const followee = await userModel.findById(followingId).select('_id').lean();
 
+    if (!followee) {
+        throw ApiError.notFound('User not found');
+    }
+
+    // (follower, following) pair unique hai. Rejected request ko user dobara bhej sakta hai.
+    const existingFollow = await followModel.findOne({ follower: followerId, following: followingId });
+
+    if (existingFollow) {
+        if (existingFollow.status === 'rejected') {
+            existingFollow.status = 'pending';
+            await existingFollow.save();
+
+            return sendSuccess(res, { follow: existingFollow.toObject() }, 201);
+        }
+
+        throw ApiError.conflict(
+            existingFollow.status === 'accepted'
+                ? 'You already follow this user'
+                : 'Follow request already sent'
+        );
+    }
+
+    const followRecord = await followModel.create({
+        follower: followerId,
+        following: followingId,
+        status: 'pending',
+    });
+
+    sendSuccess(res, { follow: followRecord.toObject() }, 201);
+});
+
+// PATCH /api/users/follow/accept/:id
+const acceptFollowController = asyncHandler(async (req, res) => {
+    const { id: followId } = req.validated.params;
+    const userId = req.user.id;
+
+    // Ownership check query me hi hai: sirf woh request match hoti hai jiska "following" current user hai.
+    // Koi dusra user is id ko accept karega to query match nahi karegi -> 404 (pehle undefined userId crash karta tha).
+    // 'accepted' bhi allowed hai taki double-click idempotent rahe.
     const follow = await followModel.findOneAndUpdate(
-        {
-            _id: followId,
-            following: userId
-        },
-        { status: "accepted" },
+        { _id: followId, following: userId, status: { $in: ['pending', 'accepted'] } },
+        { $set: { status: 'accepted' } },
         { new: true }
-    )
+    );
 
     if (!follow) {
-        return res.status(404).json({
-            message: "Follow request not found"
-        })
+        throw ApiError.notFound('Follow request not found');
     }
 
-    res.json({
-        message: "Follow request accepted",
-        follow
-    })
-}
+    sendSuccess(res, { follow: follow.toObject() });
+});
 
-async function rejectFollowController(req, res) {
+// PATCH /api/users/follow/reject/:id
+const rejectFollowController = asyncHandler(async (req, res) => {
+    const { id: followId } = req.validated.params;
 
-    const followId = req.params.id
-
-    const follow = await followModel.findByIdAndUpdate(
-        followId,
-        { status: "rejected" },
+    // Pehle koi bhi kisi ki bhi request reject kar sakta tha (IDOR). Ab ownership + pending check query me hai.
+    const follow = await followModel.findOneAndUpdate(
+        { _id: followId, following: req.user.id, status: 'pending' },
+        { $set: { status: 'rejected' } },
         { new: true }
-    )
+    );
 
-    res.json({
-        message: "Follow request rejected",
-        follow
-    })
-}
-
-// Query meaning:
-// people who requested to follow me
-
-async function getPendingRequests(req, res) {
-
-    const userId = req.user.id
-
-    const requests = await followModel.find({
-        following: userId,
-        status: "pending"
-    }).populate("follower", "username profileImage")
-
-    res.json({
-        requests
-    })
-}
-
-async function unfollowUserController(req, res) {
-
-    try {
-
-        const followerId = req.user.id
-        const followingId = req.params.userId
-
-        if (followerId === followingId) {
-            return res.status(400).json({
-                message: "You cannot unfollow yourself."
-            })
-        }
-
-        const followee = await userModel.findById(followingId)
-
-        if (!followee) {
-            return res.status(404).json({
-                message: "User not found"
-            })
-        }
-
-        const isAlreadyFollowing = await followModel.findOne({
-            follower: followerId,
-            following: followingId,
-            status: "accepted"
-        })
-
-        if (!isAlreadyFollowing) {
-            return res.status(200).json({
-                message: "You are not following this user"
-            })
-        }
-
-        await followModel.findOneAndDelete({
-            follower: followerId,
-            following: followingId
-        })
-
-        res.status(200).json({
-            message: "User unfollowed successfully"
-        })
-
-    } catch (err) {
-        res.status(500).json({
-            message: "Internal server error",
-            error: err.message
-        })
+    if (!follow) {
+        throw ApiError.notFound('Follow request not found');
     }
 
-}
+    sendSuccess(res, { follow: follow.toObject() });
+});
+
+// GET /api/users/follow/requests
+// Query meaning: people who requested to follow me
+const getPendingRequests = asyncHandler(async (req, res) => {
+    const userId = req.user.id;
+
+    const requests = await followModel
+        .find({ following: userId, status: 'pending' })
+        .sort({ createdAt: -1 })
+        .populate('follower', PUBLIC_USER_FIELDS)
+        .lean();
+
+    sendSuccess(res, { requests });
+});
+
+// POST /api/users/unfollow/:userId
+const unfollowUserController = asyncHandler(async (req, res) => {
+    const followerId = req.user.id;
+    const { userId: followingId } = req.validated.params;
+
+    if (followerId === followingId) {
+        throw ApiError.badRequest('You cannot unfollow yourself');
+    }
+
+    const followee = await userModel.findById(followingId).select('_id').lean();
+
+    if (!followee) {
+        throw ApiError.notFound('User not found');
+    }
+
+    // Accepted follow aur pending request dono cancel ho jate hain; agar kuch nahi tha to bhi 200 (idempotent)
+    const deletedFollow = await followModel.findOneAndDelete({ follower: followerId, following: followingId });
+
+    sendSuccess(res, { removed: Boolean(deletedFollow) });
+});
 
 module.exports = {
     followUserController,
     unfollowUserController,
     getPendingRequests,
     acceptFollowController,
-    rejectFollowController
-}
+    rejectFollowController,
+};

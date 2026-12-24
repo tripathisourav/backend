@@ -1,11 +1,14 @@
 {
-  "name": "day14-project",
+  "name": "specter-backend",
   "version": "1.0.0",
-  "description": "",
-  "main": "index.js",
+  "description": "Specter - Production-grade photo, video and social app backend",
+  "main": "server.js",
   "scripts": {
-    "test": "echo \"Error: no test specified\" && exit 1",
-    "dev": "npx nodemon server.js"
+    "dev": "npx nodemon server.js",
+    "start": "node server.js",
+    "migrate:phase0": "node scripts/migrate-phase0.js",
+    "test": "vitest run",
+    "test:watch": "vitest"
   },
   "keywords": [],
   "author": "",
@@ -18,8 +21,19 @@
     "cors": "^2.8.6",
     "dotenv": "^17.2.4",
     "express": "^5.2.1",
+    "express-rate-limit": "^7.4.1",
+    "helmet": "^8.0.0",
     "jsonwebtoken": "^9.0.3",
     "mongoose": "^9.2.0",
-    "multer": "^2.0.2"
+    "multer": "^2.0.2",
+    "pino": "^9.5.0",
+    "pino-http": "^10.3.0",
+    "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "pino-pretty": "^13.0.0",
+    "vitest": "^2.1.4",
+    "supertest": "^7.0.0",
+    "mongodb-memory-server": "^10.1.0"
   }
 }

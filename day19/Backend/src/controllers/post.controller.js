@@ -1,257 +1,163 @@
-const postModel = require('../models/post.model')
-const likeModel = require('../models/like.model')
-const ImageKit = require('@imagekit/nodejs')
-const { toFile } = require('@imagekit/nodejs')
-const jwt = require('jsonwebtoken')
+const postModel = require('../models/post.model');
+const likeModel = require('../models/like.model');
+const followModel = require('../models/follow.model');
+const { toFile } = require('@imagekit/nodejs');
+const { ApiError } = require('../common/ApiError');
+const { asyncHandler } = require('../common/asyncHandler');
+const { sendSuccess } = require('../common/response');
+const { getImageKit } = require('../config/imagekit');
+const { listPostsPage, PUBLIC_USER_FIELDS } = require('../services/post.service');
+const { encodeCursor, decodeCursor } = require('../utils/cursor');
+const mongoose = require('mongoose');
 
+// POST /api/post/like/:postId -> idempotent like with optimistic update support
+const likePostController = asyncHandler(async (req, res) => {
+    const { postId } = req.validated.params;
+    const userId = req.user.id;
 
-
-
-const imagekit = new ImageKit({
-    privateKey: process.env.IMAGEKIT_PRIVATE_KEY
-})
-
-
-
-
-
-
-async function PostController(req, res) {
-    // console.log(req.body); // undefined if we don't use multer
-    // [Object: null prototype] { caption: 'test_caption' }
-
-    console.log(req.body, req.file);
-
-    // { caption: 'test_caption' } {
-    //     fieldname: 'krsnaImg',
-    //         originalname: 'dollar sign.jpeg',
-    //             encoding: '7bit',
-    //                 mimetype: 'image/jpeg',
-    //                     buffer: <Buffer ff d8 ff e0 00 10 4a 46 49 46 00 01 01 00 00 01 00 01 00 00 ff db 00 84 00 08 08 08 08 09 08 09 0a 0a 09 0d 0e 0c 0e 0d 13 11 10 10 11 13 1c 14 16 14 ... 48302 more bytes >,
-    //                         size: 48352  // content in which file is stored in ssd
-    // }
-
-
-
-
-
-    // this block of code is repeating multiple times so we will just create an middleware so that we have to only write it at a place and can use it everywhere
-
-    // {
-    //     const token = req.cookies.token
-
-    //     if (!token) {
-    //         return res.status(401).json({
-    //             message: "Token not provided, Unauthorized access"
-    //         })
-    //     }
-
-    //     let decoded = null;
-    //     try {
-    //         decoded = jwt.verify(token, process.env.JWT_SECRET) // agar token doctored hua toh hmara verify method error dega 
-    //         // json web token error invalid signature (500 internal server error)
-    //         console.log(decoded);
-
-    //     } catch (err) {
-    //         return res.status(401).json({
-    //             message: "user not authorized"
-    //         })
-    //     }
-    // }
-
-
-
-    const file = await imagekit.files.upload({
-        file: await toFile(Buffer.from(req.file.buffer), 'file'),
-        fileName: "Test",
-        folder: "cohort2-instaClone-posts"
-    })
-
-    const post = await postModel.create({
-        caption: req.body.caption,
-        imgUrl: file.url,
-        user: req.user.id
-    })
-
-
-    res.status(201).json({
-        message: "Post created successfully.",
-        post
-    })
-
-
-    // res.send(file) // imagekit provides thumbnail 
-}
-
-// jis user ne login kiya hoga uss user ki saari posts dikhengi
-async function getPostController(req, res) {
-
-
-
-    const userId = req.user.id
-
-    const posts = await postModel.find({
-        user: userId
-    })
-
-    res.status(200).json({
-        message: "Posts fetched successfully.",
-        posts
-    })
-
-}
-
-
-
-async function getPostDetailsController(req, res) {
-
-
-    const userId = req.user.id
-    const postId = req.params.postId;
-
-    const post = await postModel.findById(postId)
+    const post = await postModel.findById(postId).select('_id likesCount').lean();
 
     if (!post) {
-        return res.status(404).json({
-            message: "Post not Found."
-        })
+        throw ApiError.notFound('Post not found');
     }
 
-    // 403 Forbidden is used when the server understands the client's request but refuses to authorize it, even if the client is authenticated.
-    if (post.user.toString() !== userId) {
-        return res.status(403).json({
-            user: post.user,
-            userId: userId,
-            message: "forbidden content."
-        })
+    // Pehle se liked hai to bhi same response (optimistic UI ke retries safe rehte hain)
+    const existingLike = await likeModel.findOne({ post: postId, user: userId }).select('_id').lean();
+
+    if (existingLike) {
+        // Already liked - return current state
+        return sendSuccess(res, { liked: true, likesCount: post.likesCount });
     }
 
+    // Use session for transaction-like behavior
+    const session = await postModel.startSession();
+    session.startTransaction();
 
-    return res.status(200).json({
-        message: "post fetched Successfully",
-        post
-    })
-}
+    try {
+        // Create like
+        const like = await likeModel.create(
+            [{ post: postId, user: userId }],
+            { session }
+        );
 
-async function likePostController(req, res) {
-    const user = req.user.id
-    const postId = req.params.postId    
-    const post = await postModel.findById(postId) // agar postId galat hua toh post null aayega aur agar postId sahi hua toh post me uss post ka data aayega
+        // Atomic like count increment using $inc
+        const updatedPost = await postModel.findByIdAndUpdate(
+            postId,
+            { $inc: { likesCount: 1 } },
+            { new: true, session }
+        );
+
+        // Commit transaction
+        await session.commitTransaction();
+        session.endSession();
+
+        sendSuccess(res, { liked: true, likesCount: updatedPost.likesCount }, 201);
+
+    } catch (err) {
+        // Abort transaction on error
+        await session.abortTransaction();
+        session.endSession();
+
+        // Unique index race: do requests ek sath aayein to dusra 11000 dega - wo bhi success maano
+        if (err?.code === 11000) {
+            // Another request created the like simultaneously - just return success
+            const like = await likeModel.findOne({ post: postId, user: userId }).select('likesCount').lean();
+            const postLikeCount = await postModel.findById(postId).select('likesCount').lean();
+            return sendSuccess(res, { liked: true, likesCount: postLikeCount?.likesCount || 0 });
+        }
+        throw err;
+    }
+});
+
+// POST /api/post/unlike/:postId -> idempotent unlike with optimistic update support
+const unlikePostController = asyncHandler(async (req, res) => {
+    const { postId } = req.validated.params;
+    const userId = req.user.id;
+
+    const post = await postModel.findById(postId).select('_id likesCount').lean();
 
     if (!post) {
-        return res.status(404).json({
-            message: "Post not Found."
-        })
-    }   
-
-    // if (post.user.toString() === userId) {
-    //     return res.status(400).json({
-    //         message: "You cannot like your own post."
-    //     })
-    // }
-
-    // likeModel -> postId, userId
-    // likeModel me ek unique index create krna hoga jisme postId aur userId dono honge taki ek user ek post ko sirf ek baar hi like kr paye.   
-
-    // likeModel me postId aur userId dono ObjectId type ke honge aur unka reference postModel ke posts collection aur userModel ke instaUsers collection se diya hoga. iska matlab ye hai ki likeModel me jo postId aur userId ka data hoga wo postModel ke posts collection aur userModel ke instaUsers collection ke data se linked hoga. isse hume ye ensure krna hoga ki like create krne se pehle hi ye check kr le ki postId aur userId valid hai ya nahi.
-
-    const isAlreadyLiked = await likeModel.findOne({post: postId, user})
-    // console.log(isAlreadyLiked);
-
-    if(isAlreadyLiked){
-        return res.status(409).json({
-            message: "user already liked this post",
-            like: isAlreadyLiked
-        })
+        throw ApiError.notFound('Post not found');
     }
 
+    // Unlike post
+    const result = await likeModel.findOneAndDelete({ post: postId, user: userId });
 
-    const like = await likeModel.create({
-        post: postId,
-        user: user
-    })
+    // Atomic like count decrement using $inc
+    const updatedPost = await postModel.findByIdAndUpdate(
+        postId,
+        { $inc: { likesCount: -1 } },
+        { new: true }
+    );
 
-    res.status(201).json({
-        message: "Post liked successfully.",
-        like
-    })
-}
+    sendSuccess(res, { liked: !result || result.deletedCount === 0, likesCount: updatedPost.likesCount });
+});
 
+// GET /api/post -> logged in user ki apni posts (cursor paginated)
+const getPostController = asyncHandler(async (req, res) => {
+    const { limit, cursor } = req.validated.query;
 
-async function unlikePostController(req, res){
-    const postId = req.params.postId
-    const user = req.user.id
+    const { posts, nextCursor } = await listPostsPage({
+        filter: { user: req.user.id },
+        viewerId: req.user.id,
+        limit,
+        cursor,
+    });
 
-    const post = await postModel.findById(postId)
+    sendSuccess(res, { posts }, 200, { nextCursor });
+});
 
-    if(!post){
-        return res.status(409).json({
-            message: "post not Found"
-        })
+// GET /api/post/details/:postId -> sirf owner apni post details dekh sakta hai
+const getPostDetailsController = asyncHandler(async (req, res) => {
+    const { postId } = req.validated.params;
+
+    const post = await postModel.findById(postId).populate('user', PUBLIC_USER_FIELDS).lean();
+
+    if (!post) {
+        throw ApiError.notFound('Post not found');
     }
 
-    const isPostLiked = await likeModel.findOne({post: postId, user})
-
-    if(!isPostLiked){
-        return res.status(409).json({
-            message: "post can't be unliked as it isn't liked"
-        })
+    // IDOR check: dusre user ki post par 403
+    if (String(post.user?._id ?? post.user) !== String(req.user.id)) {
+        throw ApiError.forbidden('You cannot view this post');
     }
 
+    // Like status check
+    const isLiked = await likeModel.exists({ post: postId, user: req.user.id });
+    post.isLiked = Boolean(isLiked);
 
-    await likeModel.findOneAndDelete({_id: isPostLiked._id})
+    sendSuccess(res, { post });
+});
 
-    return res.status(200).json({
-        message: "Successfull unlike request"
-    })
-}
-    
+// GET /api/post/feed -> apni + accepted following ki posts, cursor paginated
+const getFeedController = asyncHandler(async (req, res) => {
+    const viewerId = req.user.id;
+    const { limit, cursor } = req.validated.query;
 
-async function getFeedController(req, res){
+    // Feed pehle sabki posts deta tha; ab sirf apni + jinhe accepted follow kiya hai.
+    // (Privacy/block ka shared service Phase 3 me isi jagah lagega.)
+    const followingDocs = await followModel
+        .find({ follower: viewerId, status: 'accepted' })
+        .select('following')
+        .lean();
 
-    // const posts = await postModel.find().populate("user", "username profileImage").sort({createdAt: -1}) // populate ka use krke hum postModel ke user field me se username field ko populate krwa rhe hai taki hume frontend me post ke sath sath uss post ko kisne banaya uska username bhi mil jaye. sort({createdAt:-1}) ka use krke hum posts ko createdAt ke hisab se descending order me sort kr rhe hai taki sabse naye post sabse pehle aaye.
+    const authorIds = [viewerId, ...followingDocs.map((follow) => follow.following)];
 
+    const { posts, nextCursor } = await listPostsPage({
+        filter: { user: { $in: authorIds } },
+        viewerId,
+        limit,
+        cursor,
+    });
 
-    // why two users object id is never same ?
-    // ObjectId is generated using a combination of timestamp, machine identifier, process identifier and a counter. the timestamp ensures that ObjectIds generated at different times are unique. the machine identifier ensures that ObjectIds generated on different machines are unique. the process identifier ensures that ObjectIds generated by different processes on the same machine are unique. the counter ensures that ObjectIds generated within the same second on the same machine by the same process are unique. due to this combination of factors, it is highly unlikely for two ObjectIds to be the same, even if they are generated at the same time.
-
-
-    const user = req.user
-
-    // _id is created in such a manner that it contains the timestamp of when the document was created. so by sorting the posts by _id in descending order we are actually sorting the posts by createdAt in descending order. isliye hum sort({ _id: -1 }) ka use kr rhe hai taki hume createdAt ke hisab se descending order me posts mil jaye.
-    const posts = await Promise.all((await postModel.find().populate("user").sort({_id: -1}).lean()) // lean ka use krke hum postModel ke documents ko plain javascript objects me convert kr rhe hai taki hum unme naye fields add kr ske jaise ki isLiked field jo ki ye batayega ki kya current user ne is post ko like kiya hai ya nahi. agar hum lean() ka use nahi krte hai toh hume postModel ke documents me naye fields add krne ke liye unhe pehle plain javascript objects me convert krna padega jo ki thoda sa extra code likhne ko milega. lean() ka use krne se hume directly plain javascript objects mil jate hai jisme hum asani se naye fields add kr skte hai.
-    .map(async(post) => {
-
-        /**
-         * typeof post -> mongooseObject
-         */
-
-        const isLiked = await likeModel.findOne({
-            post: post._id,
-            user: user.id
-        })
-
-        post.isLiked = !!isLiked
-
-        return post
-    }))
-
-    res.status(200).json({
-        message: "Posts fetched successfully",
-        posts
-    })
-
-}
-
-
+    sendSuccess(res, { posts }, 200, { nextCursor });
+});
 
 module.exports = {
-    PostController,
+    createPostController,
     getPostController,
     getPostDetailsController,
     likePostController,
     unlikePostController,
-    getFeedController
-}
-
-// day 105 task read about indexing and edge collection
+    getFeedController,
+};

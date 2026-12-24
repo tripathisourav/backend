@@ -1,24 +1,62 @@
-import { RouterProvider } from 'react-router'
-import router from './app.routes.jsx'
-// import AppRoutes from './routes'
-// import './style.scss'
-import { AuthProvider } from './features/auth/auth.context.jsx'
-import '../src/features/shared/global.scss'
-import { PostContextProvider } from './features/post/post.context.jsx'
+import { createBrowserRouter, RouterProvider, routeElement } from 'react-router'
+import { Login } from './features/auth/pages/Login.jsx'
+import { Register } from './features/auth/pages/Register.jsx'
+import { Dashboard } from './features/dashboard/pages/Dashboard.jsx'
+import { Feed } from './features/post/pages/Feed.jsx'
+import { CollectionsPage } from './features/collections/CollectionsPage.jsx'
+import { ReelsPage } from './features/reels/ReelsPage.jsx'
+import { ProtectedRoute } from './features/auth/components/ProtectedRoute.jsx'
+import { GuestRoute } from './features/auth/components/GuestRoute.jsx'
+import { AppShell } from './features/shared/app-shell.jsx'
 
-const App = () => {
-  return (
-    // <AuthProvider>
-    //   <AppRoutes/>
-    // </AuthProvider>
+// Define the router routes
+const router = createBrowserRouter([
+  {
+    path: '/',
+    element: (
+      <ProtectedRoute>
+        <AppShell>
+          <Dashboard />
+        </AppShell>
+      </ProtectedRoute>
+    ),
+  },
+  {
+    path: '/login',
+    element: <GuestRoute><Login /></GuestRoute>,
+  },
+  {
+    path: '/register',
+    element: <GuestRoute><Register /></GuestRoute>,
+  },
+  {
+    path: '/feed',
+    element: (
+      <ProtectedRoute>
+        <Feed />
+      </ProtectedRoute>
+    ),
+  },
+  {
+    path: '/collections',
+    element: (
+      <ProtectedRoute>
+        <CollectionsPage />
+      </ProtectedRoute>
+    ),
+  },
+  {
+    path: '/reels',
+    element: (
+      <ProtectedRoute>
+        <ReelsPage />
+      </ProtectedRoute>
+    ),
+  },
+])
 
-
-    <AuthProvider>
-      <PostContextProvider>
-        <RouterProvider router={router} />
-      </PostContextProvider>
-    </AuthProvider>
-  )
+function App() {
+  return <RouterProvider router={router} />
 }
 
 export default App

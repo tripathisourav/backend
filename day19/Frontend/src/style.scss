@@ -1,15 +1,265 @@
-*{
+// Specter Design Tokens - "spectral glass"
+// Match the layout and mood of docs/design/*.png mockups
+// Must NOT look like Instagram: no left sidebar, no round gradient story rings, no icon row under posts
+
+// ============ Color Palette ============
+
+// Light mode (default)
+:root {
+    --void: #F3F2FA;    // Light "void" - actually very light gray with cool tone
+    --surface: #FFFFFF; // Surface white
+    --text: #191331;    // Dark text for readability
+    --violet: #5B3FE0;  // Primary accent violet
+    --ecto: #0E9F85;    // Secondary accent teal/blue-green
+    --pulse: #FF5D8F;   // Like/heart color (used sparingly)
+    --surface-variant: #F0EFF5; // Subtle surface variant
+}
+
+// Dark mode
+[data-theme="dark"] {
+    --void: #100C1F;    // Deep void/night background
+    --surface: #1B1533; // Card/surface color
+    --text: #F3F2FA;    // Light-on-dark text
+    --violet: #7B5CFF;  // Primary accent violet (brighter in dark)
+    --ecto: #5EF2D0;    // Secondary accent teal (vivid in dark)
+    --pulse: #FF5D8F;   // Like/heart color (same - likes only)
+    --surface-variant: #2C2A40; // Subtle surface variant
+}
+
+// System preference
+@media (prefers-color-scheme: dark) and not ([data-theme="light"]) {
+    :not([data-theme="dark"]) {
+        --void: #100C1F;
+        --surface: #1B1533;
+        --text: #F3F2FA;
+        --violet: #7B5CFF;
+        --ecto: #5EF2D0;
+        --pulse: #FF5D8F;
+        --surface-variant: #2C2A40;
+    }
+}
+
+// ============ Typography ============
+
+// Fonts: Unbounded (display, sparingly), Manrope (UI/body)
+// Import fonts - these should be loaded from Google Fonts or a font service
+// @import url('https://fonts.googleapis.com/css2?family=Unbounded:wght@400;700;900&family=Manrope:wght@400;500;600;700&display=swap');
+
+// --font-display: 'Unbounded', sans-serif;
+// --font-body: 'Manrope', sans-serif;
+
+// For now use system fonts with the right fallback
+html {
+    --font-body: 'Manrope', system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+    --font-display: 'Unbounded', system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+
+    // 4px spacing grid foundation
+    --space-xs: 4px;
+    --space-sm: 8px;
+    --space-md: 16px;
+    --space-lg: 24px;
+    --space-xl: 32px;
+    --space-xxl: 48px;
+
+    // Radius values
+    --radius-controls: 12px;   // Buttons, small controls
+    --radius-panels: 20px;     // Cards, panels, profiles
+    --radius-media: 28px;      // Images, videos, media containers
+
+    // Border style - solid fallback, glass only on floating layers
+    --border-style: 1px solid rgba(255, 255, 255, 0.1);
+
+    // Shadow
+    --shadow-sm: 0 2px 4px rgba(0, 0, 0, 0.1);
+    --shadow-md: 0 4px 12px rgba(0, 0, 0, 0.15);
+    --shadow-lg: 0 8px 24px rgba(0, 0, 0, 0.2);
+    --shadow-inset: inset 0 1px 2px rgba(0, 0, 0, 0.1);
+}
+
+// ============ CSS Variables for Theming ============
+// These are defined above in :root and [data-theme="dark"]
+// but also available as CSS custom properties for component use
+
+// ============ Base Reset ============
+* {
     margin: 0;
     padding: 0;
     box-sizing: border-box;
 }
 
-html, body, #root{
+html,
+body,
+#root {
+    width: 100%;
+    // background from var(--surface) with var(--void) as fallback
+    background-color: var(--surface);
+    color: var(--text);
+    font-family: var(--font-body);
+    // -webkit-font-smoothing: antialiased;
+    // -moz-osx-font-smoothing: grayscale;
+}
+
+// ============ Focus Visible ============
+:focus-visible {
+    outline: 2px solid var(--violet);
+    outline-offset: 2px;
+}
+
+// ============ Reduced Motion ============
+@media (prefers-reduced-motion: reduce) {
+    *,
+    *::before,
+    *::after {
+        animation-duration: 0.01ms !important;
+        animation-iteration-count: 1 !important;
+        transition-duration: 0.01ms !important;
+    }
+}
+
+// ============ Container ============
+.max-width {
+    max-width: 1200px;
+    margin: 0 auto;
+}
+
+// ============ Glass Effect ============
+.glass {
+    // Background with blur only on supported browsers
+    background: rgba(255, 255, 255, 0.05);
+    backdrop-filter: blur(10px);
+    -webkit-backdrop-filter: blur(10px);
+    border-radius: var(--radius-panels);
+    border: 1px solid rgba(255, 255, 255, 0.1);
+}
+
+// ============ Squelure Avatar ============
+.squircle-avatar {
+    width: 48px;
+    height: 48px;
+    border-radius: calc(var(--radius-controls) * 0.6);
+    // Overflow hidden for rounded/circular images
+    overflow: hidden;
+    flex-shrink: 0;
+}
+
+// ============ Bento Grid ============
+.bento-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
+    gap: var(--space-md);
+}
+
+// ============ Button Base ============
+.btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    padding: var(--space-sm) var(--space-md);
+    font-size: 1rem;
+    font-family: var(--font-body);
+    font-weight: 500;
+    border: none;
+    border-radius: var(--radius-controls);
+    cursor: pointer;
+    transition: all 0.2s ease;
+    // text-decoration: none;
+}
+
+// Primary button
+.btn-primary {
+    background-color: var(--violet);
+    color: white;
+}
+
+.btn-primary:hover {
+    background-color: #6b4bda; // Lighter violet on hover
+}
+
+// Secondary button
+.btn-secondary {
+    background-color: var(--ecto);
+    color: #191331;
+}
+
+.btn-secondary:hover {
+    background-color: #14cab3; // Lighter ecto on hover
+}
+
+// Danger button (for destructive actions)
+.btn-danger {
+    background-color: var(--pulse);
+    color: white;
+}
+
+.btn-danger:hover {
+    opacity: 0.9;
+}
+
+// ============ Elevated Card ============
+.elevated-card {
+    background: var(--surface);
+    border-radius: var(--radius-panels);
+    padding: var(--space-lg);
+    box-shadow: var(--shadow-md);
+    transition: transform 0.2s ease;
+}
+
+.elevated-card:hover {
+    transform: translateY(-2px);
+}
+
+// ============ Status Badge ============
+.badge {
+    display: inline-flex;
+    padding: 2px 8px;
+    font-size: 0.7rem;
+    font-weight: 600;
+    border-radius: 4px;
+    text-transform: uppercase;
+    letter-spacing: 0.5px;
+}
+
+// ============ Empty State ============
+.empty-state {
+    text-align: center;
+    padding: var(--space-xxl) var(--space-lg);
+    color: var(--text);
+    opacity: 0.5;
+}
+
+// ============ Skeleton ============
+.skeleton {
+    background: var(--surface-variant);
+    border-radius: var(--radius-controls);
+    height: 1rem;
     width: 100%;
 }
 
-html{
-    background-color: #333;
-    color: rgb(126, 124, 124);
-    font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+// ============ Theme Transition ============
+// No flash on load - transition colors smoothly
+[data-theme] {
+    transition: color 0.3s ease, background-color 0.3s ease;
+}
+
+// ============ Responsive ============
+@media (max-width: 768px) {
+    .max-width {
+        padding: 0 var(--space-md);
+    }
+
+    .bento-grid {
+        grid-template-columns: 1fr;
+    }
+}
+
+@media (max-width: 360px) {
+    .form-container {
+        min-width: 320px;
+        padding: var(--space-md);
+    }
+
+    .btn {
+        padding: var(--space-xs) var(--space-sm);
+        font-size: 0.875rem;
+    }
 }

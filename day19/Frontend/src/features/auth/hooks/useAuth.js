@@ -1,60 +1,48 @@
-// hook layout
-// 1. import useContext and AuthContext
-// 2. create a function useAuth that uses useContext to get the context value
-// 3. check if context is null and throw an error if it is
-// 4. return the context value
+// Hook layer: auth API + auth state ko components ke liye wrap karta hai.
 
 import { useContext } from 'react'
-import { AuthContext } from '../auth.context.jsx'
-import { login, register, getMe } from '../services/auth.api.js'
-
+import { AuthContext } from '../auth.context.js'
+import { login, register } from '../services/auth.api.js'
 
 export const useAuth = () => {
+  const context = useContext(AuthContext)
 
-    const context = useContext(AuthContext)
+  if (!context) {
+    throw new Error('useAuth must be used within an AuthProvider')
+  }
 
-    // if (!context) {
-    //     throw new Error('useAuth must be used within an AuthProvider')
-    // }
+  const { user, setUser, loading, setLoading, initializing } = context
 
-    // return context
+  // identifier = email ya username (backend dono handle karta hai)
+  const handleLogin = async (identifier, password) => {
+    setLoading(true)
 
-
-
-    const { user, setUser, loading, setLoading } = context
-
-    const handleLogin = async (username, password) => {
-        setLoading(true)
-
-        try {
-            const res = await login(username, password)
-            setUser(res.user)
-        }
-        catch (err) {
-            setUser(null)
-        }
-        finally {
-            setLoading(false)
-        }
+    try {
+      const data = await login(identifier, password)
+      setUser(data.user)
+      return data.user
+    } catch (err) {
+      setUser(null)
+      throw err // UI ko error dikhane ke liye upar bhej dete hain
+    } finally {
+      setLoading(false)
     }
+  }
 
+  const handleRegister = async (username, email, password) => {
+    setLoading(true)
 
-
-    const handleRegister = async (username, email, password) => {
-        setLoading(true)
-
-        try {
-            const res = await register(username, email, password)
-            setUser(res.user)
-        }
-        catch (err) {
-            setUser(null)
-        }
-        finally {
-            setLoading(false)
-        }
+    try {
+      const data = await register(username, email, password)
+      setUser(data.user)
+      return data.user
+    } catch (err) {
+      setUser(null)
+      throw err
+    } finally {
+      setLoading(false)
     }
+  }
 
-    return { user, setUser, loading, setLoading, handleLogin, handleRegister }
-
+  return { user, setUser, loading, initializing, handleLogin, handleRegister }
 }

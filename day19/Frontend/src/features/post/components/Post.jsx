@@ -1,36 +1,138 @@
-import React from 'react'
-import { usePost } from '../hook/usePost'
+import { useGSAP } from '@gsap/react'
+import { LikeCounter } from './LikeCounter.jsx'
+import { usePost } from '../hook/usePost.js'
 
-const Post = ({ user, post, loading, handleLikePost, handleUnlikePost }) => {
-    // console.log(post.isLiked);
+const Post = ({ post }) => {
+  const { handleLikePost, handleUnlikePost, isLiked } = usePost()
+  const { user } = useAuth()
 
+  const gsap = useGSAP()
 
-    return (
-        <div className="post">
-            <div className="user">
-                <div className="img-wrapper">
-                    <img src={user?.profileImage} alt={user?.username} />
-                </div>
-                <p>{user?.username}</p>
-            </div>
-            <img src={post?.imgUrl} alt={post?.caption} />
-            <div className="icons">
-                <div className="left">
-                    <button><svg className={post?.isLiked ? "like" : ""}
-                        onClick={() => { post.isLiked ? handleUnlikePost(post._id) : handleLikePost(post._id) }}
-                        xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="currentColor"><path d="M12.001 4.52853C14.35 2.42 17.98 2.49 20.2426 4.75736C22.5053 7.02472 22.583 10.637 20.4786 12.993L11.9999 21.485L3.52138 12.993C1.41705 10.637 1.49571 7.01901 3.75736 4.75736C6.02157 2.49315 9.64519 2.41687 12.001 4.52853ZM18.827 6.1701C17.3279 4.66794 14.9076 4.60701 13.337 6.01687L12.0019 7.21524L10.6661 6.01781C9.09098 4.60597 6.67506 4.66808 5.17157 6.17157C3.68183 7.66131 3.60704 10.0473 4.97993 11.6232L11.9999 18.6543L19.0201 11.6232C20.3935 10.0467 20.319 7.66525 18.827 6.1701Z"></path></svg></button>
-                    <button><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="currentColor"><path d="M14.45 19L12 22.5L9.55 19H3C2.73478 19 2.48043 18.8946 2.29289 18.7071C2.10536 18.5196 2 18.2652 2 18V4C2 3.73478 2.10536 3.48043 2.29289 3.29289C2.48043 3.10536 2.73478 3 3 3H21C21.2652 3 21.5196 3.10536 21.7071 3.29289C21.8946 3.48043 22 3.73478 22 4V18C22 18.2652 21.8946 18.5196 21.7071 18.7071C21.5196 18.8946 21.2652 19 21 19H14.45ZM13.409 17H20V5H4V17H10.591L12 19.012L13.409 17Z"></path></svg></button>
-                    <button><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="currentColor"><path d="M13 14H11C7.54202 14 4.53953 15.9502 3.03239 18.8107C3.01093 18.5433 3 18.2729 3 18C3 12.4772 7.47715 8 13 8V2.5L23.5 11L13 19.5V14ZM11 12H15V15.3078L20.3214 11L15 6.69224V10H13C10.5795 10 8.41011 11.0749 6.94312 12.7735C8.20873 12.2714 9.58041 12 11 12Z"></path></svg></button>
-                </div>
-                <div className="right">
-                    <button><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="currentColor"><path d="M5 2H19C19.5523 2 20 2.44772 20 3V22.1433C20 22.4194 19.7761 22.6434 19.5 22.6434C19.4061 22.6434 19.314 22.6168 19.2344 22.5669L12 18.0313L4.76559 22.5669C4.53163 22.7136 4.22306 22.6429 4.07637 22.4089C4.02647 22.3293 4 22.2373 4 22.1433V3C4 2.44772 4.44772 2 5 2ZM18 4H6V19.4324L12 15.6707L18 19.4324V4Z"></path></svg></button>
-                </div>
-            </div>
-            <div className="bottom">
-                <p className='caption'>{post?.caption}</p>
-            </div>
+  // Heart burst animation on like
+  useGSAP(
+    () => {
+      // Create heart burst effect
+      const heart = document.createElement('div')
+      heart.style.cssText = `
+        position: fixed;
+        width: 20px;
+        height: 20px;
+        background: var(--pulse);
+        border-radius: 50%;
+        pointer-events: none;
+        z-index: 9999;
+        animation: heartBurst 0.6s ease-out forwards;
+      `
+      document.body.appendChild(heart)
+
+      // Get button position for starting point
+      const startPos = event.target.getBoundingClientRect()
+      heart.style.left = `${startPos.left}px`
+      heart.style.top = `${startPos.top}px`
+
+      // Remove after animation
+      setTimeout(() => {
+        heart.remove()
+      }, 600)
+    },
+    [post._id],
+    { args: { target: '.' } }
+  )
+
+  return (
+    <div className="post" style={{
+      borderRadius: 'var(--radius-media)',
+      overflow: 'hidden',
+      marginBottom: 'var(--space-md)',
+      background: 'var(--surface)',
+      boxShadow: 'var(--shadow-sm)',
+    }}>
+      <div style={{ position: 'relative', height: 'calc(400px - var(--space-md))', width: '100%' }}>
+        {/* Post media - placeholder for now */}
+        <div style={{
+          height: '100%',
+          width: '100%',
+          background: '#ccc',
+          display: 'flex',
+          alignItems: 'center',
+          justifyContent: 'center',
+          color: 'var(--text)',
+          fontSize: '0.875rem',
+        }}>
+          Media placeholder
         </div>
-    )
+
+        {/* Like button overlay */}
+        <div
+          style={{
+            position: 'absolute',
+            right: 'var(--space-sm)',
+            top: 'var(--space-sm)',
+            cursor: 'pointer',
+            zIndex: 10,
+          }}
+          onClick={(e) => {
+            e.stopPropagation()
+            if (isLiked) {
+              handleUnlikePost(post._id.toString())
+            } else {
+              handleLikePost(post._id.toString())
+            }
+          }}
+        >
+          <svg
+            width="24"
+            height="24"
+            viewBox="0 0 24 24"
+            fill="currentColor"
+            style={{ width: 'inherit', height: 'inherit' }}
+          >
+            <path
+              d="M12 21.35l-3.23-3.21C5.98 15.36 2 12.27 2 8.5 2 5.42 4.42 3 8.05.77l3.5 3.61C7.5 6.05 8.34 5.5 9.38 5.5 10.62 5.5 11.45 6.05 11.98 7l3.05 4.02c.5.07.75.26 1 .5a4.92 4.92 0 0 0 .68-1.54l-.26-.26a4.94 4.94 0 0 0-1.64-.68l-.27.02a4.93 4.93 0 0 0-.68 1.52l.27.02a4.93 4.93 0 0 0 1.51.68l.26-.26a4.92 4.92 0 0 0-.67 1.53l-.26.26zM12 5.38a6.68 6.68 0 0 1 1.97 1.55l.26.26c.05.05.08.12.1.19l-.01.26a5.21 5.21 0 0 1-.1 1.26l-.25 3.01a3.92 3.92 0 0 1-2.53 3l1.98.02c0 1.53-.01 3.03-.01 4.5 0 .46.15.88.44 1.19l-.28.25c-.25.11-.49.17-.58.12-.08-.05-.12-.08-.19-.08-.11 0-.18.02-.19.02l-.26.26a6.65 6.65 0 0 1-1.64-1.55L12 5.38z"
+            />
+          </svg>
+        </div>
+      </div>
+
+      <div style={{ padding: 'var(--space-md)' }}>
+        <h3 style={{ fontSize: '0.875rem', color: 'var(--violet)', marginBottom: 'var(--space-xs)' }}>
+          {post.caption || 'No caption'}
+        </h3>
+
+        <div style={{ display: 'flex', alignItems: 'center', marginTop: 'var(--space-xs)' }}>
+          <LikeCounter
+            isLiked={isLiked}
+            likesCount={post.likesCount || 0}
+            onLikeToggle={() => {
+              if (isLiked) {
+                handleUnlikePost(post._id.toString())
+              } else {
+                handleLikePost(post._id.toString())
+              }
+            }}
+          />
+          <button
+            style={{
+              marginLeft: 'var(--space-sm)',
+              padding: 'var(--space-sm) var(--space-md)',
+              fontSize: '0.875rem',
+              background: 'var(--ecto)',
+              color: 'white',
+              border: 'none',
+              borderRadius: 'var(--radius-controls)',
+              cursor: 'pointer',
+            }}
+            onClick={() => {
+              // TODO: Save to collection - will be implemented with collection service
+              // navigate('/collections')  // Will navigate to collections page
+            }}
+          >
+            Save
+          </button>
+        </div>
+      </div>
+    </div>
+  )
 }
 
 export default Post

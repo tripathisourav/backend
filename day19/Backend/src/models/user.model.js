@@ -1,58 +1,103 @@
-const mongoose = require('mongoose')
+const mongoose = require('mongoose');
 
 const userSchema = new mongoose.Schema({
-    username:{
+    username: {
         type: String,
-        unique: [true, "username already exists"],
-        required: [true, "username is required"]
+        unique: [true, 'username already exists'],
+        required: [true, 'username is required'],
+        lowercase: true,
+        trim: true,
+        minlength: [3, 'username must be at least 3 characters'],
+        maxlength: [30, 'username must be at most 30 characters'],
     },
-    email:{
+    email: {
         type: String,
-        unique: [true, "email already exists"],
-        required: [true, "email is required"]
+        unique: [true, 'email already exists'],
+        required: [true, 'email is required'],
+        lowercase: true,
+        trim: true,
     },
-    password:{
+    password: {
         type: String,
-        required: [true, "password is required"],
-        select: false // by default password field will not be selected when we query the user data from database. isse security badh jati hai kyuki agar kisi tarah se database me unauthorized access ho jata hai toh password field ka data leak nahi hoga.
-        // drawback login ke time pe hoga kyuki hme password field ka data chahiye hota hai user ko authenticate karne ke liye. is problem ko solve karne ke liye hum login controller me user data query karte time explicitly password field ko select karenge taki hme login ke time pe password field ka data mil jaye.
+        required: [true, 'password is required'],
+        select: false,
     },
-    bio: String,
-    profileImage: {
+    name: {
         type: String,
-        default: "https://ik.imagekit.io/yotm0kiwn/defaultUser.webp"
+        trim: true,
+        maxlength: [50, 'name must be at most 50 characters'],
+        default: '',
     },
-    // 274 mil virat kohli's followers
-    // 274 mil id's
-    // 1 id -> 12bytes => 274 mil 8 12 bytes -> 3.288 GB storage for followers list of virat kohli  
-    // followers: [
-    //     {
-    //         type: mongoose.Schema.Types.ObjectId,   
-    //         ref: "instaUsers"
-    //     }
-    // ],
-    // following: [
-    //     {
-    //         type: mongoose.Schema.Types.ObjectId,   
-    //         ref: "instaUsers"
-    //     }
-    // ],
+    bio: {
+        type: String,
+        maxlength: [150, 'bio must be at most 150 characters'],
+        default: '',
+    },
+    // Links array for profile (website, social links)
+    links: [{
+        label: { type: String, trim: true, maxlength: 30 },
+        url: { type: String, trim: true, maxlength: 200 },
+    }],
+    avatar: {
+        url: {
+            type: String,
+            default: 'https://ik.imagekit.io/yotm0kiwn/defaultUser.webp',
+        },
+        fileId: { type: String, default: '' },
+    },
+    isPrivate: {
+        type: Boolean,
+        default: false,
+    },
+    isVerified: {
+        type: Boolean,
+        default: false,
+    },
+    role: {
+        type: String,
+        enum: ['user', 'admin', 'moderator'],
+        default: 'user',
+    },
+    // Counters updated via $inc only when edge writes happen
+    counters: {
+        postsCount: { type: Number, default: 0 },
+        followersCount: { type: Number, default: 0 },
+        followingCount: { type: Number, default: 0 },
+    },
+    // User settings (privacy, notifications, etc.)
+    settings: {
+        // Who can comment: 'everyone' | 'followers' | 'following' | 'none'
+        whoCanComment: {
+            type: String,
+            enum: ['everyone', 'followers', 'following', 'none'],
+            default: 'everyone',
+        },
+        // Who can send DMs: 'everyone' | 'followers' | 'following' | 'none'
+        whoCanMessage: {
+            type: String,
+            enum: ['everyone', 'followers', 'following', 'none'],
+            default: 'everyone',
+        },
+        // Show activity status (online/last seen)
+        showActivityStatus: { type: Boolean, default: true },
+        // Story controls
+        allowStoryReplies: {
+            type: String,
+            enum: ['everyone', 'followers', 'none'],
+            default: 'everyone',
+        },
+        allowStorySharing: { type: Boolean, default: true },
+        // Hidden words for comments/messages
+        hiddenWords: [{ type: String, trim: true, lowercase: true }],
+    },
+}, { timestamps: true });
 
-    // likes: [
-    //     {
-    //         type: mongoose.Schema.Types.ObjectId,
-    //         ref: "posts"
-    //     }
-    // ] // takes too much space in database if we have millions of posts and users. so we will create a separate collection for likes and follows to handle the relationships between users and posts. 
-    // we willl create another edge collection for followers and following to handle the relationships between users and followers/following.
-})
+// Indexes
+userSchema.index({ username: 1 }, { unique: true });
+userSchema.index({ email: 1 }, { unique: true });
+// For suggestions/search
+userSchema.index({ username: 'text', name: 'text' });
 
+const userModel = mongoose.model('instaUsers', userSchema);
 
-const userModel = mongoose.model("instaUsers", userSchema);
-
-module.exports = userModel
-
-
-// 1 user/post ke data ko hm document bolte hai aur unhe collection me store karte hai. collection is a group of documents and database is a group of collections. 
-
-// aisi collection jo do documents ke beech mein relation bta de use hm edge collection bolte hai. jaise user collection aur post collection ke beech mein relation bta de ki konsa user ne konsa post banaya hai toh uske liye hm edge collection banayenge.
+module.exports = userModel;
