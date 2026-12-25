@@ -1,22 +1,33 @@
-// Vitest setup for backend tests
-// Connect to in-memory MongoDB for testing before all tests
-
-import { MongoMemoryServer } from 'mongodb-memory-server';
+import { afterAll, afterEach, beforeAll } from 'vitest';
 import mongoose from 'mongoose';
+import { MongoMemoryReplSet } from 'mongodb-memory-server';
+
+process.env.JWT_SECRET ??= 'test-only-access-secret';
+process.env.JWT_REFRESH_SECRET ??= 'test-only-refresh-secret';
+process.env.NODE_ENV = 'test';
 
 let mongoServer;
 
-export async function setupDB() {
-    mongoServer = await MongoMemoryServer.create();
-    const uri = mongoServer.getUri();
+beforeAll(async () => {
+    mongoServer = await MongoMemoryReplSet.create({
+        replSet: { count: 1 },
+    });
+    await mongoose.connect(mongoServer.getUri());
+}, 60000);
 
-    await mongoose.connect(uri);
-    logger.info('Connected to test MongoDB');
-}
+afterEach(async () => {
+    if (!mongoose.connection.db) return;
 
-export async function teardownDB() {
+    const collections = await mongoose.connection.db.collections();
+    await Promise.all(collections.map((collection) => collection.deleteMany({})));
+});
+
+afterAll(async () => {
+    if (mongoose.connection.readyState !== 0) {
+        await mongoose.disconnect();
+    }
+
     if (mongoServer) {
-        await mongoose.connection.close();
         await mongoServer.stop();
     }
-}
+}, 60000);

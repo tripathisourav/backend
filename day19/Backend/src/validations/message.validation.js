@@ -2,6 +2,10 @@ const { z } = require('zod');
 
 const recipientIdSchema = z.string().trim().regex(/^[0-9a-fA-F]{24}$/, 'Invalid recipient id');
 
+const recipientIdParamsSchema = z.object({
+    recipientId: recipientIdSchema,
+});
+
 const messageBodySchema = z.object({
     recipientId: recipientIdSchema,
     content: z
@@ -33,6 +37,7 @@ const paginationQuerySchema = z.object({
 
 module.exports = {
     recipientIdSchema,
+    recipientIdParamsSchema,
     messageBodySchema,
     messageIdParamsSchema,
     paginationQuerySchema,

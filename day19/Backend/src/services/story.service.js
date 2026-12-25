@@ -1,10 +1,10 @@
+const mongoose = require('mongoose');
 const storyModel = require('../models/story.model');
-const postModel = require('../models/post.model');
 const userModel = require('../models/user.model');
-const likeModel = require('../models/like.model');
+const followModel = require('../models/follow.model');
 const { ApiError } = require('../common/ApiError');
-const { sendSuccess } = require('../common/response');
-const { toFile } = require('@imagekit/nodejs');
+const { decodeCursor, encodeCursor } = require('../utils/cursor');
+const { hasBlockBetween, getBlockedUserIds } = require('./privacy.service');
 
 /**
  * Check if a viewer is in the user's close friends list
@@ -60,34 +60,38 @@ const createStory = async (req, res) => {
  */
 const getStoriesWithCloseFriends = async (userId, { limit = 10, cursor, viewerId } = {}) => {
     const baseQuery = { user: userId, isEphemeral: true };
+    const isOwner = String(userId) === String(viewerId);
+    if (!isOwner && viewerId && await hasBlockBetween(userId, viewerId)) {
+        return { stories: [], nextCursor: null };
+    }
+    const owner = await userModel.findById(userId).select('isPrivate').lean();
+    if (!owner) return { stories: [], nextCursor: null };
+    const [isCloseFriend, isFollower] = viewerId && !isOwner
+        ? await Promise.all([
+            isViewerCloseFriend(userId, viewerId),
+            followModel.exists({ follower: viewerId, following: userId, status: 'accepted' }),
+        ])
+        : [false, false];
+    if (owner.isPrivate && !isOwner && !isFollower && !isCloseFriend) {
+        return { stories: [], nextCursor: null };
+    }
+    const allowedPrivacy = isOwner
+        ? ['public', 'followers', 'close_friends']
+        : ['public', ...(isFollower ? ['followers'] : []), ...(isCloseFriend ? ['close_friends'] : [])];
+    const query = { ...baseQuery, viewPrivacy: { $in: allowedPrivacy } };
 
-    let query;
-    if (viewerId) {
-        // Get the story owner's close friends list
-        const isCloseFriend = await isViewerCloseFriend(userId, viewerId);
-
-        // Build query based on viewing permissions:
-        // - viewPrivacy 'public': always visible
-        // - viewPrivacy 'followers': visible to followers AND close friends
-        // - viewPrivacy 'close_friends': visible only to close friends
-        const closeFriendsCondition = isCloseFriend
-            ? { $or: [{ viewPrivacy: 'close_friends' }, { viewPrivacy: 'followers' }] }
-            : { viewPrivacy: 'public' };
-
-        query = {
-            ...baseQuery,
-            ...closeFriendsCondition,
-        };
-    } else {
-        query = {
-            ...baseQuery,
-            viewPrivacy: 'public',
-        };
+    if (cursor) {
+        const decoded = decodeCursor(cursor);
+        query.$or = [
+            { createdAt: { $lt: decoded.createdAt } },
+            { createdAt: decoded.createdAt, _id: { $lt: decoded._id } },
+        ];
     }
 
-    const { stories, nextCursor } = await storyModel.find(query)
-        .sort({ createdAt: -1 })
+    const stories = await storyModel.find(query)
+        .sort({ createdAt: -1, _id: -1 })
         .limit(limit + 1)
+        .populate('user', 'username avatar')
         .lean();
 
     const hasMore = stories.length > limit;
@@ -98,12 +102,9 @@ const getStoriesWithCloseFriends = async (userId, { limit = 10, cursor, viewerId
     return {
         stories: data.map(s => ({
             ...s,
-            user: {
-                username: s.user.username,
-                profileImage: s.user.profileImage,
-            },
+            user: s.user,
         })),
-        nextCursor: hasMore && lastStory ? { createdAt: lastStory.createdAt, _id: lastStory._id } : null,
+        nextCursor: hasMore && lastStory ? encodeCursor(lastStory) : null,
     };
 };
 
@@ -116,28 +117,56 @@ const getStoriesWithCloseFriends = async (userId, { limit = 10, cursor, viewerId
 const getPublicStories = async (options = {}) => {
     const { limit = 10, cursor, viewerId } = options;
 
-    // Build query based on whether we have a viewer
-    let query = { isEphemeral: true, viewPrivacy: 'public' };
-
-    if (viewerId) {
-        // Get the viewer's close friends list
-        // For public stories feed, include public stories.
-        // Close friends stories from followed users would be handled separately.
-        query = { isEphemeral: true, viewPrivacy: 'public' };
-    }
+    const [followingAuthors, blockedUserIds] = await Promise.all([
+        viewerId
+            ? followModel.find({ follower: viewerId, status: 'accepted' }).distinct('following')
+            : [],
+        viewerId ? getBlockedUserIds(viewerId) : [],
+    ]);
+    const blockedIds = new Set(blockedUserIds.map(String));
+    const visiblePrivateAuthorIds = [...new Set([
+        ...followingAuthors.map(String),
+        ...(viewerId ? [String(viewerId)] : []),
+    ])].filter((authorId) => !blockedIds.has(authorId));
+    const match = { isEphemeral: true, viewPrivacy: 'public' };
 
     if (cursor) {
-        const { createdAt, _id } = cursor;
-        query.$and = [
-            ...(query.$and || []),
-            { $or: [{ createdAt: { $lt: createdAt } }, { createdAt, _id: { $lt: _id } }] },
+        const decoded = decodeCursor(cursor);
+        match.$or = [
+            { createdAt: { $lt: decoded.createdAt } },
+            { createdAt: decoded.createdAt, _id: { $lt: decoded._id } },
         ];
     }
 
-    const stories = await storyModel.find(query)
-        .sort({ createdAt: -1 })
-        .limit(limit + 1)
-        .lean();
+    const privateAuthorIds = visiblePrivateAuthorIds.map((id) => new mongoose.Types.ObjectId(id));
+    if (viewerId) {
+        match.user = { $nin: blockedUserIds };
+    }
+
+    const stories = await storyModel.aggregate([
+        { $match: match },
+        {
+            $lookup: {
+                from: userModel.collection.name,
+                localField: 'user',
+                foreignField: '_id',
+                as: 'storyAuthor',
+            },
+        },
+        { $unwind: '$storyAuthor' },
+        {
+            $match: {
+                $or: [
+                    { 'storyAuthor.isPrivate': false },
+                    { user: { $in: privateAuthorIds } },
+                ],
+            },
+        },
+        { $sort: { createdAt: -1, _id: -1 } },
+        { $limit: limit + 1 },
+        { $set: { user: { _id: '$storyAuthor._id', username: '$storyAuthor.username', avatar: '$storyAuthor.avatar' } } },
+        { $unset: 'storyAuthor' },
+    ]);
 
     const hasMore = stories.length > limit;
     const data = hasMore ? stories.slice(0, limit) : stories;
@@ -147,12 +176,9 @@ const getPublicStories = async (options = {}) => {
     return {
         stories: data.map(s => ({
             ...s,
-            user: {
-                username: s.user.username,
-                profileImage: s.user.profileImage,
-            },
+            user: s.user,
         })),
-        nextCursor: hasMore && lastStory ? { createdAt: lastStory.createdAt, _id: lastStory._id } : null,
+        nextCursor: hasMore && lastStory ? encodeCursor(lastStory) : null,
     };
 };
 

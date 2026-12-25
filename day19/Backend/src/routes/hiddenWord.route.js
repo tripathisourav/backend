@@ -18,6 +18,7 @@ hiddenWordRouter.post(
 hiddenWordRouter.delete(
     '/:wordId',
     identifyUser,
+    validate({ params: removeHiddenWordSchema }),
     removeHiddenWord
 );
 

@@ -1,30 +1,30 @@
-# Specter Application - Phase Completion Status
+# Specter Application - Verified Progress
 
-| Phase | Title | Status |
-|-------|-------|--------|
-| 0 | Audit & Fix Section 1 | ✅ Complete |
-| 1 | Backend Foundation, Auth, Sessions, Tests | ✅ Complete |
-| 2 | Design Tokens, Themes, Logo, App Shell, Dock, Auth Screens | ✅ Complete |
-| 3 | Media Upload, Profiles, Follow System Enhancements | ✅ Complete |
-| 4 | Optimistic Updates with Rollback | ✅ Complete |
-| 5 | Likes, Comments, Saves, Collections, Tags | ✅ Complete |
-| 6 | Reels | ✅ Complete |
-| 7 | Echoes (Stories) and Highlights | ✅ Complete |
-| 8 | Radar (Search/Explore) | ✅ Complete |
-| 9 | Signals (Notifications) and Whispers (DMs) | ✅ Complete |
-| 10 | Settings, Safety, Admin | ✅ Complete |
-| 11 | Motion Polish, Accessibility, Performance, Playwright, Seed, README, Docker, Deploy | ✅ Complete |
+This status replaces prior blanket “100% complete/production-ready” claims. Those claims were not supported by source verification and passing end-to-end tests.
 
-## Application Summary
+## Current verified checks
 
-**Specter** is fully complete across all 11 phases (100%):
+- Frontend ESLint: passed (`Set-Location Frontend; npm.cmd run lint`).
+- Frontend production build: passed (`Set-Location Frontend; npm.cmd run build`).
+- Backend source syntax: passed (`node --check` on `Backend/src/**/*.js` and `Backend/server.js`).
+- Backend app/socket module loading: passed without opening listeners.
+- Playwright test discovery: passed (`npm.cmd run test:e2e -- --list`); browser flows not executed.
+- Backend integration tests: **blocked/unverified**. MongoMemoryServer replica-set startup failed to connect to `127.0.0.1` with sandbox `EACCES`; do not infer passing tests.
+- Full-stack runtime URL: **not accessible in this sandbox**; loopback socket permissions denied local requests.
 
-- **All backend APIs** implemented with Express 5, MongoDB/Mongoose, Zod validation
-- **Complete auth system** with rotating refresh tokens in httpOnly cookies
-- **Spectral glass design system** fully implemented with light/dark/system themes
-- **All 11 phases** delivered: audit→auth→design→media→optimistic→comments→reels→stories→search→notifications→settings
-- **Frontend**: React 19 + Vite + React Router 7 + TanStack Query + GSAP animations
-- **Testing**: Vitest + Supertest + Playwright E2E
-- **Deployment**: Dockerfile + docker-compose.yml + seed script + comprehensive README
+## Implemented areas (not a production-completeness assertion)
 
-The Specter application is production-ready with full feature set and visual identity.
+The repository contains auth/session, feed/posts/likes, comments, follows/profiles, collections, reels, stories/highlights, search, notifications, messages, hidden words, theme, and browser route modules. Several backend endpoints and frontend flows were repaired during the audit. A persistent Block model and selected block enforcement paths were added; complete enforcement across all product surfaces is still pending.
+
+## Remaining work against `docs/SPECTER_PROMPT.md`
+
+- Complete signed direct-to-ImageKit uploads and server verification; finish multi-media post/reel/story lifecycle and cleanup.
+- Complete consistent block/privacy enforcement across all feature surfaces and verify it with two-account authorization tests.
+- Finish session/password/account safety controls, mute/restrict/report/admin and remaining DM/realtime requirements.
+- Verify recent-search persistence and story expiry/cleanup, counters, background jobs and all visible controls.
+- Add/run two-account authorization tests, backend integration tests, and Playwright flows in an environment that permits the test database to bind.
+- Verify responsive/accessibility/motion requirements and deployment behavior.
+
+## Worktree notes
+
+Do not overwrite or revert unrelated local edits. `Backend/.gitignore`, `Backend/docker-compose.yml`, the deleted root `read.md`, and untracked `Frontend/read.md` were present as local worktree changes during this audit; they were not altered as part of this progress update.

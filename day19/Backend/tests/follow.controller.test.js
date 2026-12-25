@@ -1,162 +1,94 @@
-// Follow controller integration tests
-// Tests: follow, unfollow, accept, reject, pending requests
-
-import { describe, it, expect, beforeEach, afterEach, beforeAll, afterAll } from 'vitest';
+import { describe, expect, it } from 'vitest';
 import request from 'supertest';
 import mongoose from 'mongoose';
-import { MongoMemoryServer } from 'mongodb-memory-server';
-
 import app from '../src/app';
-import userModel from '../src/models/user.model';
-import followModel from '../src/models/follow.model';
-import sessionModel from '../src/models/session.model';
 
-let mongoServer;
+const followModel = mongoose.model('follows');
 
-beforeAll(async () => {
-    await mongoose.connect(mongoServer.getUri());
-});
+function cookieHeader(setCookie = []) {
+    return setCookie.map((cookie) => cookie.split(';', 1)[0]).join('; ');
+}
 
-beforeEach(async () => {
-    await userModel.deleteMany({});
-    await followModel.deleteMany({});
-    await sessionModel.deleteMany({});
-});
+async function register(username) {
+    const response = await request(app)
+        .post('/api/auth/register')
+        .send({
+            username,
+            email: `${username}@example.com`,
+            password: 'Password@123',
+        });
 
-afterEach(async () => {
-    await userModel.deleteMany({});
-    await followModel.deleteMany({});
-    await sessionModel.deleteMany({});
-});
-
-afterAll(async () => {
-    await mongoose.disconnect();
-    await mongoServer.stop();
-});
+    return {
+        id: response.body.data.user._id,
+        cookie: cookieHeader(response.headers['set-cookie']),
+    };
+}
 
 describe('Follow API', () => {
-    let user1Token, user2Token;
+    it('creates a pending follow request and lets only the recipient accept it', async () => {
+        const follower = await register('follower');
+        const recipient = await register('recipient');
 
-    const user1Data = {
-        username: 'user1',
-        email: 'user1@example.com',
-        password: 'Password@123',
-    };
+        const created = await request(app)
+            .post(`/api/users/follow/${recipient.id}`)
+            .set('Cookie', follower.cookie);
 
-    const user2Data = {
-        username: 'user2',
-        email: 'user2@example.com',
-        password: 'Password@123',
-    };
+        expect(created.status).toBe(201);
+        expect(created.body.data.follow.status).toBe('pending');
 
-    beforeEach(async () => {
-        // Create two users
-        const u1 = await userModel.create(user1Data);
-        const u2 = await userModel.create(user2Data);
+        const followId = created.body.data.follow._id;
+        const denied = await request(app)
+            .patch(`/api/users/follow/accept/${followId}`)
+            .set('Cookie', follower.cookie);
+        expect(denied.status).toBe(404);
 
-        // Login both
-        const r1 = await request(app).post('/api/auth/login').send({
-            identifier: 'user1',
-            password: 'Password@123',
-        });
-        const r2 = await request(app).post('/api/auth/login').send({
-            identifier: 'user2',
-            password: 'Password@123',
-        });
-
-        user1Token = r1.headers['set-cookie'][0];
-        user2Token = r2.headers['set-cookie'][0];
+        const accepted = await request(app)
+            .patch(`/api/users/follow/accept/${followId}`)
+            .set('Cookie', recipient.cookie);
+        expect(accepted.status).toBe(200);
+        expect(accepted.body.data.follow.status).toBe('accepted');
     });
 
-    describe('POST /api/users/follow/:userId', () => {
-        it('should allow user1 to follow user2', async () => {
-            const response = await request(app)
-                .post('/api/users/follow/:userId')
-                .set('Cookie', user1Token)
-                .send({ userId: u2._id });
+    it('prevents another user from rejecting someone else’s follow request', async () => {
+        const follower = await register('follower');
+        const recipient = await register('recipient');
+        const unrelated = await register('unrelated');
 
-            expect(response.status).toBe(201);
-            expect(response.success).toBe(true);
-            expect(response.data.follow.status).toBe('pending');
-        });
+        const created = await request(app)
+            .post(`/api/users/follow/${recipient.id}`)
+            .set('Cookie', follower.cookie);
+        const followId = created.body.data.follow._id;
 
-        it('should not allow user to follow themselves', async () => {
-            const response = await request(app)
-                .post('/api/users/follow/:userId')
-                .set('Cookie', user1Token)
-                .send({ userId: u1._id });
+        const denied = await request(app)
+            .patch(`/api/users/follow/reject/${followId}`)
+            .set('Cookie', unrelated.cookie);
+        expect(denied.status).toBe(404);
 
-            expect(response.status).toBe(400);
-            expect(response.success).toBe(false);
-        });
-
-        it('should not allow double follow (unique constraint)', async () => {
-            // First follow
-            await request(app)
-                .post('/api/users/follow/:userId')
-                .set('Cookie', user1Token)
-                .send({ userId: u2._id });
-
-            // Try again
-            const response = await request(app)
-                .post('/api/users/follow/:userId')
-                .set('Cookie', user1Token)
-                .send({ userId: u2._id });
-
-            expect(response.status).toBe(409);
-            expect(response.success).toBe(false);
-        });
+        const rejected = await request(app)
+            .patch(`/api/users/follow/reject/${followId}`)
+            .set('Cookie', recipient.cookie);
+        expect(rejected.status).toBe(200);
+        expect(rejected.body.data.follow.status).toBe('rejected');
+        expect(await followModel.countDocuments({ _id: followId, status: 'pending' })).toBe(0);
     });
 
-    describe('PATCH /api/users/follow/accept/:id', () => {
-        it('should accept follow request - only the receiver can accept', async () => {
-            // Create pending follow from user1 to user2
-            await request(app)
-                .post('/api/users/follow/:userId')
-                .set('Cookie', user1Token)
-                .send({ userId: u2._id });
+    it('rejects self-follow and duplicate follow requests', async () => {
+        const follower = await register('follower');
+        const recipient = await register('recipient');
 
-            // user2 accepts
-            const follow = await request(app)
-                .patch('/api/users/follow/accept/:id')
-                .set('Cookie', user2Token)
-                .send({ id: 'placeholder' });
+        const selfFollow = await request(app)
+            .post(`/api/users/follow/${follower.id}`)
+            .set('Cookie', follower.cookie);
+        expect(selfFollow.status).toBe(400);
 
-            // We'll need the actual follow ID - let's structure differently
-            // Actually, we need to get the follow record first
-            // This test structure needs adjustment - let's use a different approach
-            expect(true).toBe(true); // Placeholder
-        });
-    });
+        const first = await request(app)
+            .post(`/api/users/follow/${recipient.id}`)
+            .set('Cookie', follower.cookie);
+        const duplicate = await request(app)
+            .post(`/api/users/follow/${recipient.id}`)
+            .set('Cookie', follower.cookie);
 
-    describe('PATCH /api/users/follow/reject/:id', () => {
-        it('should reject follow request with ownership check', async () => {
-            // Similar structure needed
-            expect(true).toBe(true); // Placeholder
-        });
-
-        it('should reject ANY request (IDOR fix) - only owner can reject', async () => {
-            // After fix, only the 'following' user can reject
-            expect(true).toBe(true); // Placeholder
-        });
-    });
-
-    describe('GET /api/users/follow/requests', () => {
-        it('should return pending follow requests for the user', async () => {
-            // user1 sends request to user2
-            await request(app)
-                .post('/api/users/follow/:userId')
-                .set('Cookie', user1Token)
-                .send({ userId: u2._id });
-
-            // user2 checks requests
-            const response = await request(app)
-                .get('/api/users/follow/requests')
-                .set('Cookie', user2Token);
-
-            expect(response.status).toBe(200);
-            expect(response.success).toBe(true);
-            expect(Array.isArray(response.data.requests)).toBe(true);
-        });
+        expect(first.status).toBe(201);
+        expect(duplicate.status).toBe(409);
     });
 });

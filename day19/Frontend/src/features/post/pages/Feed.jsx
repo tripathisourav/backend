@@ -1,94 +1,49 @@
-import { useQuery } from '@tanstack/react-query'
-import { useEffect } from 'react'
-import { useAuth } from '../hooks/useAuth.js'
-import { usePost } from '../hook/usePost.js'
-import { CommentList } from '../components/CommentList.jsx'
-import { apiError } from '../shared/utils/apiError.js'
+import { useInfiniteQuery } from '@tanstack/react-query'
+import { Link } from 'react-router'
+import { api } from '../../shared/api/client.js'
+import { apiError } from '../../shared/utils/apiError.js'
+import Post from '../components/Post.jsx'
 
-const Feed = () => {
-  const { user, initializing } = useAuth()
-  const { handleLikePost, handleUnlikePost, isLiked, likeError, unlikeError } = usePost()
-
-  // Wait for initial session restore
-  useEffect(() => {
-    if (initializing) return
-  }, [initializing])
-
-  if (!user) {
-    return null
-  }
-
-  const { data, isLoading, error } = useQuery({
+export default function Feed() {
+  const { data, isLoading, error, refetch, fetchNextPage, hasNextPage, isFetchingNextPage } = useInfiniteQuery({
     queryKey: ['feed'],
-    queryFn: async () => {
-      const response = await fetch('/api/post/feed', {
-        credentials: 'include',
-      })
-      if (!response.ok) {
-        throw new Error(apiError(response).message)
-      }
-      return response.json()
+    queryFn: async ({ pageParam }) => {
+      const response = await api.get('/post/feed', { params: pageParam ? { cursor: pageParam } : {} })
+      return { ...response.data.data, nextCursor: response.data.nextCursor }
     },
-    enabled: !!user,
-    refetchWindow: Infinity, // Disable auto-refetch for now (optimistic updates handle state)
+    initialPageParam: null,
+    getNextPageParam: (lastPage) => lastPage.nextCursor || undefined,
   })
 
-  if (isLoading) {
-    return (
-      <main style={{ minHeight: '100vh', display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', padding: 'var(--space-xl)' }}>
-        <p>Loading feed…</p>
-      </main>
-    )
-  }
-
+  if (isLoading) return <p className="page-status" role="status">Loading your feed…</p>
   if (error) {
     return (
-      <main style={{ padding: 'var(--space-lg)', color: 'var(--pulse)' }}>
-        <p>Error loading feed: {apiError(error).message}</p>
-        <button
-          onClick={() => window.location.reload()}
-          style={{
-            marginTop: 'var(--space-md)',
-            padding: 'var(--space-sm) var(--space-md)',
-            background: 'var(--violet)',
-            color: 'white',
-            border: 'none',
-            borderRadius: 'var(--radius-controls)',
-            cursor: 'pointer',
-          }}
-        >
-          Retry
-        </button>
-      </main>
+      <section className="page-status" role="alert">
+        <p>Could not load your feed: {apiError(error).message}</p>
+        <button className="secondary-button" type="button" onClick={() => refetch()}>Try again</button>
+      </section>
     )
   }
 
-  if (!data?.posts?.length) {
-    return (
-      <main style={{ padding: 'var(--space-xl)' }}>
-        <p style={{ textAlign: 'center', color: 'var(--text)', opacity: 0.5 }}>
-          No posts yet. Share your first moment!
-        </p>
-      </main>
-    )
-  }
-
+  const posts = data?.pages.flatMap((page) => page.posts || []) || []
   return (
-    <main style={{ width: '100%', padding: 'var(--space-lg)' }}>
-      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(300px, 1fr))', gap: 'var(--space-md)' }}>
-        {data.posts.map((post) => (
-          <div key={post._id} style={{ marginBottom: 'var(--space-md)' }}>
-            <Post post={post} />
-
-            {/* Comments section below each post */}
-            <CommentList postId={post._id} />
-          </div>
-        ))}
-      </div>
-
-      {/* Pagination/load more could go here */}
-    </main>
+    <section className="feed-page">
+      <header className="page-heading">
+        <p className="eyebrow">FROM YOUR CIRCLE</p>
+        <h1>Your feed</h1>
+      </header>
+      {posts.length ? (
+        <>
+          <div className="feed-list">{posts.map((post) => <Post key={post._id} post={post} />)}</div>
+          {hasNextPage && <button className="secondary-button load-more" type="button" onClick={() => fetchNextPage()} disabled={isFetchingNextPage}>{isFetchingNextPage ? 'Loading…' : 'Load more'}</button>}
+        </>
+      ) : (
+        <div className="empty-panel">
+          <h2>Your feed is quiet for now</h2>
+          <p>When people you follow share a post, it will appear here.</p>
+          <Link to="/search">Explore Specter</Link>
+        </div>
+      )}
+    </section>
   )
 }
-
-export default Feed

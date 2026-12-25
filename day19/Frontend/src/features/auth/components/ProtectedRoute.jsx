@@ -4,7 +4,7 @@ import { useAuth } from '../hooks/useAuth.js'
 // Login ke bina protected page khulne se roktа hai. Session check chalte waqt redirect nahi karte,
 // warna refresh karte hi user /login par chala jata.
 const ProtectedRoute = ({ children }) => {
-  const { user, initializing } = useAuth()
+  const { user, initializing, authError } = useAuth()
   const location = useLocation()
 
   if (initializing) {
@@ -16,6 +16,13 @@ const ProtectedRoute = ({ children }) => {
   }
 
   if (!user) {
+    if (authError) {
+      return (
+        <main role="alert">
+          <p>Unable to restore your session: {authError}</p>
+        </main>
+      )
+    }
     return <Navigate to="/login" replace state={{ from: location }} />
   }
 

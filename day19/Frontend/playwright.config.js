@@ -1,104 +1,29 @@
-/**
- * Playwright Configuration for Specter E2E Tests
- * Phase 11: Motion Polish, Accessibility, Performance, Playwright, Seed, README, Docker, Deploy
- */
+import { defineConfig, devices } from '@playwright/test'
 
-const { devices } = require('@playwright/test');
+const baseURL = process.env.PLAYWRIGHT_BASE_URL || 'http://127.0.0.1:5173'
 
-/**
- * Base URL for tests - pointing to the frontend dev server
- * Adjust based on your deployment setup
- */
-const baseURL = process.env.CI ? 'https://specter.app' : 'http://localhost:5173';
-
-/**
- * Test timeout settings
- */
-const testTimeout = 30000;
-const expectTimeout = 5000;
-
-/**
- * Retry on CI only
- */
-const retry = process.env.CI ? 3 : 0;
-
-/**
- * Project configuration for different browsers
- */
-const config = {
+export default defineConfig({
   testDir: './e2e',
-  testMatch: '**/*..spec.{js,jsx,ts,tsx}',
-  retries: retry,
-  timeout: testTimeout,
-  expectTimeout,
-
-  // Run tests in files in parallel
+  testMatch: '**/*.spec.js',
   fullyParallel: true,
-
-  // Use projectorial for webkit only to keep CI fast; expand for full browser testing
-  projects: [
-    {
-      name: 'Chromium',
-      use: {
-        ...devices['Desktop Chrome'],
-        baseURL,
-        headless: process.env.CI === 'true',
-        viewport: { width: 1280, height: 720 },
-        ignoreHTTPSErrors: true,
-      },
-    },
-    {
-      name: 'Firefox',
-      use: {
-        ...devices['Desktop Firefox'],
-        baseURL,
-        headless: process.env.CI === 'true',
-        viewport: { width: 1280, height: 720 },
-      },
-    },
-    {
-      name: 'WebKit',
-      use: {
-        ...devices['Desktop Safari'],
-        baseURL,
-        headless: process.env.CI === 'true',
-        viewport: { width: 1280, height: 720 },
-      },
-    },
-  ],
-
-  // Reporter configuration
-  reporter: [
-    ['list'],
-    ['html', {
-      outputFolder: 'playwright-report',
-      open: 'never',
-    }],
-  ],
-
-  // Shared test fixtures unavailable
+  forbidOnly: Boolean(process.env.CI),
+  retries: process.env.CI ? 2 : 0,
+  timeout: 30_000,
+  expect: { timeout: 5_000 },
+  reporter: 'list',
   use: {
-    // Base URL for API calls and relative navigation
     baseURL,
-
-    // Trace enable - configure per test needs
     trace: 'on-first-retry',
-
-    // Test user credentials (would be from .env in production)
-    // testUser: { username: 'test', password: 'test' },
-
-    // Console and network interception settings
-    // eslint-disable-next-line no-undef
-    // extraHTTPHeaders: { ... },
   },
-
-  // Optimization: avoid re-running unchanged files
-  // eslint-disable-next-line no-undef
-  // workers: process.env.CI ? 4 : undefined,
-
-  // Config for test dependencies
-  // eslint-disable-next-line no-undef
-  // use: { ... },
-};
-
-module.exports = config;
+  projects: [
+    { name: 'chromium', use: { ...devices['Desktop Chrome'] } },
+    { name: 'firefox', use: { ...devices['Desktop Firefox'] } },
+    { name: 'webkit', use: { ...devices['Desktop Safari'] } },
+  ],
+  webServer: {
+    command: 'npm run dev -- --host 127.0.0.1',
+    url: baseURL,
+    reuseExistingServer: !process.env.CI,
+    timeout: 120_000,
+  },
+})

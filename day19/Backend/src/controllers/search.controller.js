@@ -1,10 +1,25 @@
 const userModel = require('../models/user.model');
 const postModel = require('../models/post.model');
-const likeModel = require('../models/like.model');
-const collectionModel = require('../models/collection.model');
-const { ApiError } = require('../common/ApiError');
+const followModel = require('../models/follow.model');
+const searchHistoryModel = require('../models/searchHistory.model');
 const { asyncHandler } = require('../common/asyncHandler');
 const { sendSuccess } = require('../common/response');
+const { getBlockedUserIds } = require('../services/privacy.service');
+
+function escapeRegex(value) {
+    return value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+}
+
+async function getVisibleAuthorIds(viewerId) {
+    const [following, publicUsers, blockedUserIds] = await Promise.all([
+        followModel.find({ follower: viewerId, status: 'accepted' }).distinct('following'),
+        userModel.find({ isPrivate: false }).distinct('_id'),
+        getBlockedUserIds(viewerId),
+    ]);
+    const blockedIds = new Set(blockedUserIds.map(String));
+    return [...new Set([String(viewerId), ...following.map(String), ...publicUsers.map(String)])]
+        .filter((userId) => !blockedIds.has(userId));
+}
 
 /**
  * Search for users by username or name
@@ -14,21 +29,23 @@ const searchUsers = asyncHandler(async (req, res) => {
     const { limit = 10 } = req.validated.query;
 
     // Search in username and name fields using regex
+    const blockedUserIds = await getBlockedUserIds(req.user.id);
     const users = await userModel.find({
         $or: [
-            { username: { $regex: query, $options: 'i' } },
-            { name: { $regex: query, $options: 'i' } }
+            { username: { $regex: escapeRegex(query), $options: 'i' } },
+            { name: { $regex: escapeRegex(query), $options: 'i' } }
         ],
-        isPrivate: false  // Only search public users
+        isPrivate: false,
+        _id: { $nin: [req.user.id, ...blockedUserIds] },
     })
-        .select('username profileImage name bio')
+        .select('username avatar name bio')
         .limit(limit);
 
     sendSuccess(res, {
         users: users.map(u => ({
             _id: u._id,
             username: u.username,
-            profileImage: u.profileImage,
+            avatar: u.avatar,
             name: u.name,
             bio: u.bio,
         })),
@@ -41,26 +58,26 @@ const searchUsers = asyncHandler(async (req, res) => {
  */
 const searchPosts = asyncHandler(async (req, res) => {
     const { query, type = 'all', limit = 10 } = req.validated.query;
+    const viewerId = req.user.id;
+    const visibleAuthorIds = await getVisibleAuthorIds(viewerId);
+    const normalizedQuery = type === 'tags' ? query.replace(/^#/, '') : query;
 
-    // Build search query for post captions
     const searchQuery = {
         isDeleted: false,
-        $or: [
-            { caption: { $regex: query, $options: 'i' } },
-        ],
+        user: { $in: visibleAuthorIds },
+        caption: { $regex: escapeRegex(normalizedQuery), $options: 'i' },
     };
-
-    // If searching for tags, also search for #tag patterns in captions
-    if (type !== 'users' && type !== 'collections') {
-        searchQuery.$or.push({
-            caption: { $regex: /#(\w+)/g }
-        });
+    if (type === 'users' || type === 'collections') {
+        return sendSuccess(res, { posts: [], query, type });
+    }
+    if (type === 'tags') {
+        searchQuery.caption = { $regex: `#${escapeRegex(normalizedQuery)}(?:\\b|$)`, $options: 'i' };
     }
 
     const posts = await postModel.find(searchQuery)
-        .populate('user', 'username profileImage')
+        .populate('user', 'username avatar')
         .sort({ createdAt: -1 })
-        .limit(limit);
+        .limit(limit + 1);
 
     const hasMore = posts.length > limit;
     const data = hasMore ? posts.slice(0, limit) : posts;
@@ -69,13 +86,13 @@ const searchPosts = asyncHandler(async (req, res) => {
         posts: data.map(p => ({
             _id: p._id,
             caption: p.caption,
-            mediaUrl: p.mediaUrl,
+            mediaUrl: p.mediaUrl || p.imgUrl,
             likesCount: p.likesCount,
             commentsCount: p.commentsCount,
-            user: {
+            user: p.user ? {
                 username: p.user.username,
-                profileImage: p.user.profileImage,
-            },
+                avatar: p.user.avatar,
+            } : null,
             createdAt: p.createdAt,
         })),
         query,
@@ -88,12 +105,14 @@ const searchPosts = asyncHandler(async (req, res) => {
  */
 const getTrendingTags = asyncHandler(async (req, res) => {
     const { limit = 10 } = req.validated.query;
+    const visibleAuthorIds = await getVisibleAuthorIds(req.user.id);
 
     // Extract tags from recent popular posts' captions
     // This is a simplified approach - in production, would use a proper tag database
     const posts = await postModel.find({
         isDeleted: false,
-        caption: /#(\w+)/g
+        user: { $in: visibleAuthorIds },
+        caption: /#(\w+)/,
     })
         .sort({ likesCount: -1 })
         .limit(50);
@@ -118,14 +137,44 @@ const getTrendingTags = asyncHandler(async (req, res) => {
 });
 
 /**
- * Get recent searches for a user (from local storage or session)
+ * Get recent searches for the authenticated user
  */
 const getRecentSearches = asyncHandler(async (req, res) => {
-    const { user } = req;
+    const recentSearches = await searchHistoryModel.find({ user: req.user.id })
+        .sort({ updatedAt: -1, _id: -1 })
+        .limit(10)
+        .select('query type updatedAt')
+        .lean();
+    sendSuccess(res, { recentSearches });
+});
 
-    // In a production app, this would query a search history collection
-    // For now, return empty array or mock data
-    sendSuccess(res, { recentSearches: [], userId: user.id });
+const saveRecentSearch = asyncHandler(async (req, res) => {
+    const { query, type } = req.validated.body;
+    const normalizedQuery = query.trim().toLowerCase();
+    const search = await searchHistoryModel.findOneAndUpdate(
+        { user: req.user.id, query: normalizedQuery, type },
+        { $set: { updatedAt: new Date() } },
+        { upsert: true, new: true, setDefaultsOnInsert: true }
+    );
+
+    const newestSearches = await searchHistoryModel.find({ user: req.user.id })
+        .sort({ updatedAt: -1, _id: -1 })
+        .select('_id')
+        .limit(10)
+        .lean();
+    if (newestSearches.length) {
+        await searchHistoryModel.deleteMany({
+            user: req.user.id,
+            _id: { $nin: newestSearches.map(({ _id }) => _id) },
+        });
+    }
+
+    sendSuccess(res, { search: { query: search.query, type: search.type } }, 201);
+});
+
+const clearRecentSearches = asyncHandler(async (req, res) => {
+    await searchHistoryModel.deleteMany({ user: req.user.id });
+    sendSuccess(res, { cleared: true });
 });
 
 module.exports = {
@@ -133,4 +182,6 @@ module.exports = {
     searchPosts,
     getTrendingTags,
     getRecentSearches,
+    saveRecentSearch,
+    clearRecentSearches,
 };

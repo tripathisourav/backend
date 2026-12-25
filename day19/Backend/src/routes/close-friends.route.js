@@ -4,6 +4,7 @@ const { validate } = require('../middlewares/validate.middleware');
 const { addCloseFriendSchema, removeCloseFriendSchema, getCloseFriendsSchema } = require('../validations/close-friends.validation');
 const { asyncHandler } = require('../common/asyncHandler');
 const { ApiError } = require('../common/ApiError');
+const { sendSuccess } = require('../common/response');
 const userModel = require('../models/user.model');
 
 const closeFriendsRouter = express.Router();
@@ -17,7 +18,7 @@ closeFriendsRouter.get(
 
         const user = await userModel.findById(userId).select('closeFriends');
         if (!user) {
-            throw new ApiError.notFound('User not found');
+            throw ApiError.notFound('User not found');
         }
 
         // Populate the close friends with user data
@@ -40,13 +41,13 @@ closeFriendsRouter.post(
 
         // Don't allow adding yourself as a close friend
         if (currentUserId === targetUserId) {
-            throw new ApiError.badRequest('You cannot add yourself as a close friend');
+            throw ApiError.badRequest('You cannot add yourself as a close friend');
         }
 
         // Check if the target user exists
         const targetUser = await userModel.findById(targetUserId);
         if (!targetUser) {
-            throw new ApiError.notFound('User not found');
+            throw ApiError.notFound('User not found');
         }
 
         // Add user to close friends list

@@ -1,103 +1,39 @@
-import { useState } from 'react';
-import { useAuth } from '../hooks/useAuth.js';
-import { GuestRoute } from '../components/GuestRoute.jsx';
-import { apiError } from '../shared/utils/apiError.js';
+import { useState } from 'react'
+import { Link, useLocation, useNavigate } from 'react-router'
+import { useAuth } from '../hooks/useAuth.js'
+import { apiError } from '../../shared/utils/apiError.js'
 
-// Login page - guest only (redirects logged-in users)
 export const Login = () => {
-  const { user, initializing, handleLogin } = useAuth();
-  const [form, setForm] = useState({ identifier: '', password: '', remember: false });
-  const [error, setError] = useState(null);
+  const { handleLogin, loading } = useAuth()
+  const location = useLocation()
+  const navigate = useNavigate()
+  const [form, setForm] = useState({ identifier: '', password: '' })
+  const [error, setError] = useState('')
 
-  // Handle form submission
-  const handleSubmit = async (e) => {
-    e.preventDefault();
-    setError(null);
-
+  const handleSubmit = async (event) => {
+    event.preventDefault()
+    setError('')
     try {
-      const data = await handleLogin(form.identifier, form.password);
-      // Login successful - user will be redirected by useAuth state
-    } catch (err) {
-      const apiErr = apiError(err);
-      setError(apiErr.message);
+      await handleLogin(form.identifier, form.password)
+      navigate(location.state?.from?.pathname || '/', { replace: true })
+    } catch (requestError) {
+      setError(apiError(requestError).message)
     }
-  };
-
-  // If user is already logged in, redirect to home
-  if (user && !initializing) {
-    // Redirect to home/dashboard
-    // In a real app, use navigation
-    window.location.href = '/';
-    return null;
   }
 
   return (
-    <GuestRoute>
-      <div className="form-container" style={{ maxWidth: '420px' }}>
-        <h1>Welcome back</h1>
-
-        {error && (
-          <div style={{ background: 'rgba(255, 93, 143, 0.1)', border: '1px solid var(--pulse)', borderRadius: var(--radius-controls), padding: var(--space-md), marginBottom: var(--space-lg), color: var(--pulse) }}>
-            {error}
-          </div>
-        )}
-
-        <form onSubmit={handleSubmit} style={{ marginBottom: var(--space-lg) }}>
-          <div style={{ marginBottom: var(--space-md) }}>
-            <label style={{ display: 'block', marginBottom: var(--space-xs), fontWeight: 500 }}>
-              Email or Username
-            </label>
-            <input
-              type="text"
-              placeholder="enter email or username"
-              value={form.identifier}
-              onChange={(e) => setForm({ ...form, identifier: e.target.value })}
-              style={{
-                width: '100%',
-                padding: var(--space-sm),
-                fontSize: 1rem,
-                border: '2px solid var(--border-style)',
-                borderRadius: var(--radius-controls),
-                background: 'var(--surface-variant)',
-                color: var(--text),
-                '&:focus': { borderColor: var(--violet), outline: 'none' }
-              }}
-              required
-            />
-          </div>
-
-          <div style={{ marginBottom: var(--space-md) }}>
-            <label style={{ display: 'block', marginBottom: var(--space-xs), fontWeight: 500 }}>
-              Password
-            </label>
-            <input
-              type="password"
-              placeholder="enter password"
-              value={form.password}
-              onChange={(e) => setForm({ ...form, password: e.target.value })}
-              style={{
-                width: '100%',
-                padding: var(--space-sm),
-                fontSize: 1rem,
-                border: '2px solid var(--border-style)',
-                borderRadius: var(--radius-controls),
-                background: 'var(--surface-variant)',
-                color: var(--text),
-                '&:focus': { borderColor: var(--violet), outline: 'none' }
-              }}
-              required
-            />
-          </div>
-
-          <button type="submit" className="btn btn-primary" style={{ width: '100%', marginTop: var(--space-sm) }}>
-            Log In
-          </button>
-        </form>
-
-        <p style={{ textAlign: 'center', marginTop: var(--space-lg), fontSize: 0.875rem, color: 'var(--text)' }}>
-          Don't have an account? <a href="/register" style={{ color: 'var(--violet)', textDecoration: 'none' }}>Register</a>
-        </p>
-      </div>
-    </GuestRoute>
-  );
-};
+    <main className="auth-page">
+      <form className="auth-card" onSubmit={handleSubmit}>
+        <p className="eyebrow">WELCOME BACK</p>
+        <h1>Sign in to Specter</h1>
+        <label htmlFor="identifier">Email or username</label>
+        <input id="identifier" name="identifier" autoComplete="username" required value={form.identifier} onChange={(event) => setForm({ ...form, identifier: event.target.value })} />
+        <label htmlFor="password">Password</label>
+        <input id="password" name="password" type="password" autoComplete="current-password" required value={form.password} onChange={(event) => setForm({ ...form, password: event.target.value })} />
+        {error && <p className="form-error" role="alert">{error}</p>}
+        <button className="primary-button" type="submit" disabled={loading}>{loading ? 'Signing in…' : 'Sign in'}</button>
+        <p className="auth-switch">New to Specter? <Link to="/register">Create an account</Link></p>
+      </form>
+    </main>
+  )
+}

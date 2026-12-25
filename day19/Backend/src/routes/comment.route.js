@@ -2,7 +2,12 @@ const express = require('express');
 const commentController = require('../controllers/comment.controller');
 const { identifyUser } = require('../middlewares/auth.middleware');
 const { validate } = require('../middlewares/validate.middleware');
-const { createCommentSchema } = require('../validations/comment.validation');
+const {
+    createCommentSchema,
+    getCommentsSchema,
+    commentIdParamsSchema,
+} = require('../validations/comment.validation');
+const { postIdParamsSchema } = require('../validations/post.validation');
 
 const commentRouter = express.Router();
 
@@ -10,7 +15,7 @@ const commentRouter = express.Router();
 commentRouter.post(
     '/:postId/comments',
     identifyUser,
-    validate({ body: createCommentSchema }),
+    validate({ params: postIdParamsSchema, body: createCommentSchema }),
     commentController.createComment
 );
 
@@ -18,6 +23,7 @@ commentRouter.post(
 commentRouter.get(
     '/:postId/comments',
     identifyUser,
+    validate({ params: postIdParamsSchema, query: getCommentsSchema }),
     commentController.getComments
 );
 
@@ -25,6 +31,7 @@ commentRouter.get(
 commentRouter.post(
     '/:commentId/like',
     identifyUser,
+    validate({ params: commentIdParamsSchema }),
     commentController.toggleCommentLike
 );
 
@@ -32,6 +39,7 @@ commentRouter.post(
 commentRouter.post(
     '/:commentId/pin',
     identifyUser,
+    validate({ params: commentIdParamsSchema }),
     commentController.pinComment
 );
 
@@ -39,6 +47,7 @@ commentRouter.post(
 commentRouter.post(
     '/:commentId/delete',
     identifyUser,
+    validate({ params: commentIdParamsSchema }),
     commentController.deleteComment
 );
 
@@ -46,6 +55,7 @@ commentRouter.post(
 commentRouter.get(
     '/:commentId/replies',
     identifyUser,
+    validate({ params: commentIdParamsSchema }),
     commentController.getCommentReplies
 );
 

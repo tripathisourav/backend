@@ -1,11 +1,13 @@
 const notificationModel = require('../models/notification.model');
 const { ApiError } = require('../common/ApiError');
-const { asyncHandler } = require('../common/asyncHandler');
+const { decodeCursor, encodeCursor } = require('../utils/cursor');
+const { getBlockedUserIds, hasBlockBetween } = require('./privacy.service');
 
-/**
- * Create a new notification
- */
-const createNotification = asyncHandler(async (recipientId, senderId, type, relatedId = null, relatedModel = null) => {
+async function createNotification(recipientId, senderId, type, relatedId = null, relatedModel = null) {
+    if (String(recipientId) !== String(senderId) && await hasBlockBetween(recipientId, senderId)) {
+        return null;
+    }
+
     const notification = await notificationModel.create({
         recipient: recipientId,
         sender: senderId,
@@ -14,66 +16,61 @@ const createNotification = asyncHandler(async (recipientId, senderId, type, rela
         relatedModel,
     });
 
-    await notification.populate('sender', 'username profileImage');
+    return notification.populate('sender', 'username avatar');
+}
 
-    return notification;
-});
+async function getNotifications(userId, { limit = 20, cursor, onlyUnread = false } = {}) {
+    const blockedUserIds = await getBlockedUserIds(userId);
+    const filter = { recipient: userId, sender: { $nin: blockedUserIds } };
+    if (onlyUnread) filter.isRead = false;
 
-/**
- * Get notifications for a user with pagination
- */
-const getNotifications = asyncHandler(async (userId, page = 1, limit = 20, onlyUnread = false) => {
-    const skip = (page - 1) * limit;
-
-    const filter = { recipient: userId };
-    if (onlyUnread) {
-        filter.isRead = false;
+    if (cursor) {
+        const decoded = decodeCursor(cursor);
+        filter.$and = [{
+            $or: [
+                { createdAt: { $lt: decoded.createdAt } },
+                { createdAt: decoded.createdAt, _id: { $lt: decoded._id } },
+            ],
+        }];
     }
 
-    const [notifications, total] = await Promise.all([
-        notificationModel.find(filter)
-            .sort({ createdAt: -1 })
-            .skip(skip)
-            .limit(limit)
-            .populate('sender', 'username profileImage')
-            .lean(),
-        notificationModel.countDocuments(filter),
-    ]);
+    const docs = await notificationModel.find(filter)
+        .sort({ createdAt: -1, _id: -1 })
+        .limit(limit + 1)
+        .populate('sender', 'username avatar')
+        .lean();
+
+    const hasMore = docs.length > limit;
+    const notifications = hasMore ? docs.slice(0, limit) : docs;
+    const lastNotification = notifications[notifications.length - 1];
 
     return {
         notifications,
-        total,
-        page,
-        totalPages: Math.ceil(total / limit),
+        nextCursor: hasMore && lastNotification ? encodeCursor(lastNotification) : null,
     };
-});
+}
 
-/**
- * Mark notification as read
- */
-const markAsRead = asyncHandler(async (notificationId, userId) => {
-    const notification = await notificationModel.findOne({
-        _id: notificationId,
-        recipient: userId,
-    });
+async function markAsRead(notificationId, userId) {
+    const notification = await notificationModel.findOneAndUpdate(
+        { _id: notificationId, recipient: userId },
+        { $set: { isRead: true } },
+        { new: true }
+    );
 
     if (!notification) {
         throw ApiError.notFound('Notification not found');
     }
 
-    notification.isRead = true;
-    await notification.save();
-
     return notification;
-});
+}
 
-/**
- * Mark all notifications as read
- */
-const markAllAsRead = asyncHandler(async (userId) => {
-    await notificationModel.updateMany({ recipient: userId, isRead: false }, { isRead: true });
-    return { modifiedCount: 0 }; // Return value indicates how many were modified
-});
+async function markAllAsRead(userId) {
+    const result = await notificationModel.updateMany(
+        { recipient: userId, isRead: false },
+        { $set: { isRead: true } }
+    );
+    return { modifiedCount: result.modifiedCount };
+}
 
 module.exports = {
     createNotification,

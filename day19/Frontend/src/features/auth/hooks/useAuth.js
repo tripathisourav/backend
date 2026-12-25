@@ -11,7 +11,7 @@ export const useAuth = () => {
     throw new Error('useAuth must be used within an AuthProvider')
   }
 
-  const { user, setUser, loading, setLoading, initializing } = context
+  const { user, setUser, loading, setLoading, initializing, authError, signOut } = context
 
   // identifier = email ya username (backend dono handle karta hai)
   const handleLogin = async (identifier, password) => {
@@ -44,5 +44,5 @@ export const useAuth = () => {
     }
   }
 
-  return { user, setUser, loading, initializing, handleLogin, handleRegister }
+  return { user, setUser, loading, initializing, authError, signOut, handleLogin, handleRegister }
 }

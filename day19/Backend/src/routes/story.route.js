@@ -2,9 +2,15 @@ const express = require('express');
 const storyController = require('../controllers/story.controller');
 const { identifyUser } = require('../middlewares/auth.middleware');
 const { validate } = require('../middlewares/validate.middleware');
-const { createStorySchema, updateStorySchema } = require('../validations/story.validation');
-const { createHighlightSchema, addStoryToHighlightSchema, updateHighlightSchema } = require('../validations/story.validation');
+const {
+    createStorySchema,
+    createHighlightSchema,
+    addStoryToHighlightSchema,
+    updateHighlightSchema,
+    storyUserParamsSchema,
+} = require('../validations/story.validation');
 const closeFriendsRouter = require('./close-friends.route');
+const { paginationQuerySchema } = require('../validations/post.validation');
 
 const storyRouter = express.Router();
 
@@ -17,16 +23,10 @@ storyRouter.post(
     storyController.createStory
 );
 
-// GET /api/stories/:userId - Get stories for a specific user
-storyRouter.get(
-    '/:userId',
-    identifyUser,
-    storyController.getStories
-);
-
 // GET /api/stories/public - Get public stories feed (no auth required for viewing, but identifUser middleware will handle)
 storyRouter.get(
     '/public',
+    validate({ query: paginationQuerySchema }),
     storyController.getPublicStories
 );
 
@@ -83,7 +83,15 @@ storyRouter.delete(
     storyController.deleteHighlight
 );
 
-// Close friends management routes
+// Static routes must precede /:userId so words like "public" and "highlights" are not treated as IDs.
 storyRouter.use('/close-friends', closeFriendsRouter);
+
+// GET /api/stories/:userId - Get stories for a specific user
+storyRouter.get(
+    '/:userId',
+    identifyUser,
+    validate({ params: storyUserParamsSchema, query: paginationQuerySchema }),
+    storyController.getStories
+);
 
 module.exports = storyRouter;

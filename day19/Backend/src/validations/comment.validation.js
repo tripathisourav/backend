@@ -1,4 +1,9 @@
 const { z } = require('zod');
+const { objectIdSchema } = require('./common');
+
+const commentIdParamsSchema = z.object({
+    commentId: objectIdSchema,
+});
 
 // Create comment schema
 const createCommentSchema = z.object({
@@ -19,8 +24,8 @@ const getCommentsSchema = z.object({
         .optional()
         .default(10),
     cursor: z.string().trim().optional(),
-    onlyRepliesTo: z.string().trim().optional(),
+    onlyRepliesTo: objectIdSchema.optional(),
 });
 
 // Comment like (no body needed, just commentId param)
-module.exports = { createCommentSchema, getCommentsSchema };
+module.exports = { createCommentSchema, getCommentsSchema, commentIdParamsSchema };

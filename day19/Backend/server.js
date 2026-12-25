@@ -1,19 +1,22 @@
 require('dotenv').config();
 
 const mongoose = require('mongoose');
+const http = require('http');
 const app = require('./src/app');
 const connectToDB = require('./src/config/database');
 const { logger } = require('./src/config/logger');
+const { initSocket } = require('./src/sockets');
 
 const PORT = process.env.PORT || 3000;
 
-let server;
+const server = http.createServer(app);
+initSocket(server);
 
 // Pehle DB connect karo, phir listen karo - warna requests DB ke bina hi aa jati hain
 async function startServer() {
     await connectToDB();
 
-    server = app.listen(PORT, () => {
+    server.listen(PORT, () => {
         logger.info({ port: PORT, env: process.env.NODE_ENV }, `Server running on port ${PORT}`);
     });
 
@@ -37,10 +40,11 @@ async function startServer() {
         });
 
         // Force close after 10 seconds
-        setTimeout(() => {
+        const forceShutdown = setTimeout(() => {
             logger.error('Forced shutdown after timeout');
             process.exit(1);
         }, 10000);
+        forceShutdown.unref();
     };
 
     process.on('SIGTERM', () => shutdown('SIGTERM'));

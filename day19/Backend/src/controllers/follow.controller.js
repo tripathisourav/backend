@@ -3,6 +3,7 @@ const userModel = require('../models/user.model');
 const { ApiError } = require('../common/ApiError');
 const { asyncHandler } = require('../common/asyncHandler');
 const { sendSuccess } = require('../common/response');
+const { hasBlockBetween } = require('../services/privacy.service');
 
 // Follow responses me sirf public fields populate karte hain (email kabhi nahi)
 const PUBLIC_USER_FIELDS = 'username profileImage bio';
@@ -20,6 +21,10 @@ const followUserController = asyncHandler(async (req, res) => {
 
     if (!followee) {
         throw ApiError.notFound('User not found');
+    }
+
+    if (await hasBlockBetween(followerId, followingId)) {
+        throw ApiError.forbidden('You cannot follow this user');
     }
 
     // (follower, following) pair unique hai. Rejected request ko user dobara bhej sakta hai.

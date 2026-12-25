@@ -1,26 +1,38 @@
+const mongoose = require('mongoose');
 const messageModel = require('../models/message.model');
 const userModel = require('../models/user.model');
+const followModel = require('../models/follow.model');
 const { ApiError } = require('../common/ApiError');
-const { asyncHandler } = require('../common/asyncHandler');
+const { decodeCursor, encodeCursor } = require('../utils/cursor');
+const { hasBlockBetween, getBlockedUserIds } = require('./privacy.service');
 
-/**
- * Create a new message
- */
-const createMessage = asyncHandler(async (senderId, recipientId, content, mediaUrl, mediaType) => {
-    // Validate recipient exists
-    const recipient = await userModel.findById(recipientId);
-    if (!recipient) {
+async function checkMessagePermission(senderId, recipientId) {
+    if (await hasBlockBetween(senderId, recipientId)) return false;
+
+    const recipient = await userModel.findById(recipientId).select('settings.whoCanMessage').lean();
+    if (!recipient) return false;
+
+    const policy = recipient.settings?.whoCanMessage || 'everyone';
+    if (policy === 'everyone') return true;
+    if (policy === 'none') return false;
+
+    const direction = policy === 'followers'
+        ? { follower: senderId, following: recipientId }
+        : { follower: recipientId, following: senderId };
+
+    return Boolean(await followModel.exists({ ...direction, status: 'accepted' }));
+}
+
+async function createMessage(senderId, recipientId, content, mediaUrl = '', mediaType = 'none') {
+    if (String(senderId) === String(recipientId)) {
+        throw ApiError.badRequest('You cannot message yourself');
+    }
+
+    if (!(await userModel.exists({ _id: recipientId }))) {
         throw ApiError.notFound('Recipient not found');
     }
 
-    // Check if user can message recipient (membership check)
-    // If recipient's whoCanMessage is 'followers', sender must be a follower
-    // If recipient's whoCanMessage is 'following', sender must be followed
-    // If recipient's whoCanMessage is 'none', cannot message
-    const recipientUser = recipient;
-    const senderCanMessage = await checkMessagePermission(senderId, recipientId);
-
-    if (!senderCanMessage) {
+    if (!(await checkMessagePermission(senderId, recipientId))) {
         throw ApiError.forbidden('You are not allowed to send messages to this user');
     }
 
@@ -29,149 +41,99 @@ const createMessage = asyncHandler(async (senderId, recipientId, content, mediaU
         recipient: recipientId,
         content,
         mediaUrl,
-        mediaType: mediaType || 'none',
+        mediaType,
     });
 
-    await message.populate('sender', 'username profileImage');
-    await message.populate('recipient', 'username profileImage');
-
-    return message;
-});
-
-/**
- * Check if sender can message recipient based on privacy settings
- */
-async function checkMessagePermission(senderId, recipientId) {
-    const recipient = await userModel.findById(recipientId).select('settings.whoCanMessage');
-    if (!recipient) return false;
-
-    const whoCanMessage = recipient.settings.whoCanMessage;
-
-    // 'everyone' - anyone can message
-    if (whoCanMessage === 'everyone') return true;
-
-    // 'none' - no one can message
-    if (whoCanMessage === 'none') return false;
-
-    // Check if sender is following recipient (we'll check a follows relationship)
-    // For now, we'll check if there's a follow relationship
-    // In a full implementation, you'd have a follows model
-    if (whoCanMessage === 'followers') {
-        // Check if sender follows recipient
-        // This is a simplified check - in production, use a proper follows model
-        const follows = await global.followModel?.findOne({
-            follower: senderId,
-            following: recipientId,
-        });
-        return !!follows;
-    }
-
-    if (whoCanMessage === 'following') {
-        // Check if sender is followed by recipient
-        const follows = await global.followModel?.findOne({
-            follower: recipientId,
-            following: senderId,
-        });
-        return !!follows;
-    }
-
-    return false;
+    return message.populate([
+        { path: 'sender', select: 'username avatar' },
+        { path: 'recipient', select: 'username avatar' },
+    ]);
 }
 
-/**
- * Get messages between two users with pagination
- */
-const getMessages = asyncHandler(async (userId, recipientId, page = 1, limit = 20) => {
-    const skip = (page - 1) * limit;
+async function getMessages(userId, recipientId, { limit = 20, cursor } = {}) {
+    if (await hasBlockBetween(userId, recipientId)) {
+        throw ApiError.notFound('Conversation not found');
+    }
 
-    const [messages, total] = await Promise.all([
-        messageModel.find({
+    const participants = {
+        $or: [
+            { sender: userId, recipient: recipientId },
+            { sender: recipientId, recipient: userId },
+        ],
+    };
+    const query = { ...participants, isDeleted: false };
+
+    if (cursor) {
+        const decoded = decodeCursor(cursor);
+        query.$and = [{
             $or: [
-                { sender: userId, recipient: recipientId },
-                { sender: recipientId, recipient: userId },
+                { createdAt: { $lt: decoded.createdAt } },
+                { createdAt: decoded.createdAt, _id: { $lt: decoded._id } },
             ],
-            isDeleted: false,
-        })
-            .sort({ createdAt: -1 })
-            .skip(skip)
-            .limit(limit)
-            .populate('sender', 'username profileImage')
-            .populate('recipient', 'username profileImage')
-            .lean(),
-        messageModel.countDocuments({
-            $or: [
-                { sender: userId, recipient: recipientId },
-                { sender: recipientId, recipient: userId },
-            ],
-            isDeleted: false,
-        }),
-    ]);
+        }];
+    }
+
+    const docs = await messageModel.find(query)
+        .sort({ createdAt: -1, _id: -1 })
+        .limit(limit + 1)
+        .populate('sender', 'username avatar')
+        .populate('recipient', 'username avatar')
+        .lean();
+
+    const hasMore = docs.length > limit;
+    const messages = hasMore ? docs.slice(0, limit) : docs;
+    const lastMessage = messages[messages.length - 1];
 
     return {
         messages,
-        total,
-        page,
-        totalPages: Math.ceil(total / limit),
+        nextCursor: hasMore && lastMessage ? encodeCursor(lastMessage) : null,
     };
-});
+}
 
-/**
- * Get conversation dialogs for a user
- */
-const getDialogs = asyncHandler(async (userId, page = 1, limit = 20) => {
-    const skip = (page - 1) * limit;
+async function getDialogs(userId, { limit = 20, cursor } = {}) {
+    const userObjectId = new mongoose.Types.ObjectId(userId);
+    const match = {
+        $or: [{ sender: userObjectId }, { recipient: userObjectId }],
+        isDeleted: false,
+    };
+    const blockedUserIds = await getBlockedUserIds(userId);
+    if (blockedUserIds.length) {
+        match.$and = [
+            { sender: { $nin: blockedUserIds } },
+            { recipient: { $nin: blockedUserIds } },
+        ];
+    }
 
-    // Get unique conversation partners
-    const dialogs = await messageModel.aggregate([
-        {
-            $match: {
-                $or: [
-                    { sender: userId },
-                    { recipient: userId },
-                ],
-                isDeleted: false,
-            },
-        },
-        {
-            $sort: { createdAt: -1 },
-        },
+    if (cursor) {
+        const decoded = decodeCursor(cursor);
+        match.$and = [...(match.$and || []), {
+            $or: [
+                { createdAt: { $lt: decoded.createdAt } },
+                { createdAt: decoded.createdAt, _id: { $lt: decoded._id } },
+            ],
+        }];
+    }
+
+    const results = await messageModel.aggregate([
+        { $match: match },
+        { $sort: { createdAt: -1, _id: -1 } },
         {
             $group: {
                 _id: {
-                    $cond: {
-                        if: { $eq: ['$sender', userId] },
-                        then: '$recipient',
-                        else: '$sender',
-                    },
+                    $cond: [
+                        { $eq: ['$sender', userObjectId] },
+                        '$recipient',
+                        '$sender',
+                    ],
                 },
                 lastMessage: { $first: '$$ROOT' },
-                preview: {
-                    $cond: {
-                        if: { $eq: ['$sender', userId] },
-                            then: '$recipientContent',
-                            else: '$content',
-                        },
-                    },
-                },
-            },
-        },
-        {
-            $project: {
-                _id: 0,
-                partnerId: '$_id',
-                lastMessage: {
-                    content: '$lastMessage.content',
-                    createdAt: '$lastMessage.createdAt',
-                    sender: '$lastMessage.sender',
-                },
-                preview: 1,
                 unreadCount: {
                     $sum: {
                         $cond: [
                             {
                                 $and: [
-                                    { $eq: ['$lastMessage.recipient', userId] },
-                                    { $eq: ['$lastMessage.isRead', false] },
+                                    { $eq: ['$recipient', userObjectId] },
+                                    { $eq: ['$isRead', false] },
                                 ],
                             },
                             1,
@@ -181,44 +143,49 @@ const getDialogs = asyncHandler(async (userId, page = 1, limit = 20) => {
                 },
             },
         },
-        { $skip: skip },
-        { $limit: limit },
+        { $sort: { 'lastMessage.createdAt': -1, 'lastMessage._id': -1 } },
+        { $limit: limit + 1 },
     ]);
 
-    // Populate partner info
+    const hasMore = results.length > limit;
+    const dialogs = hasMore ? results.slice(0, limit) : results;
+    const lastDialog = dialogs[dialogs.length - 1];
     const populatedDialogs = await userModel.populate(dialogs, {
-        path: 'partnerId',
-        select: 'username profileImage',
+        path: '_id',
+        select: 'username avatar',
     });
 
     return {
-        dialogs: populatedDialogs,
-        skip,
+        dialogs: populatedDialogs.map((dialog) => ({
+            partner: dialog._id,
+            lastMessage: dialog.lastMessage,
+            unreadCount: dialog.unreadCount,
+        })),
+        nextCursor: hasMore && lastDialog?.lastMessage
+            ? encodeCursor(lastDialog.lastMessage)
+            : null,
     };
-});
+}
 
-/**
- * Soft delete a message
- */
-const deleteMessage = asyncHandler(async (messageId, userId) => {
+async function deleteMessage(messageId, userId) {
     const message = await messageModel.findById(messageId);
     if (!message) {
         throw ApiError.notFound('Message not found');
     }
 
-    // Only recipient can mark as deleted for their view, or sender can soft delete
-    // For sender: soft delete their copy
-    // For recipient: soft delete their copy (marks as deleted for them)
-    if (message.recipient.toString() !== userId && message.sender.toString() !== userId) {
-        throw ApiError.forbidden('Not authorized to delete this message');
+    if (String(message.sender) !== String(userId)) {
+        throw ApiError.forbidden('Only the sender can unsend this message');
     }
 
-    message.isDeleted = true;
-    message.content = '[deleted]';
-    await message.save();
+    if (!message.isDeleted) {
+        message.isDeleted = true;
+        message.content = '';
+        message.mediaUrl = '';
+        await message.save();
+    }
 
     return message;
-});
+}
 
 module.exports = {
     createMessage,

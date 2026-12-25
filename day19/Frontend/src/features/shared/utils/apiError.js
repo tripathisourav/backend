@@ -1,8 +1,5 @@
-// Backend ka error envelope { success:false, error:{ code, message, fields } } ko
-// UI ke liye simple object me badalta hai. Network error par bhi readable message milta hai.
 export function toApiError(error) {
   const response = error?.response
-
   if (!response) {
     return {
       status: null,
@@ -13,11 +10,15 @@ export function toApiError(error) {
   }
 
   const apiError = response.data?.error
-
   return {
     status: response.status,
     code: apiError?.code || 'UNKNOWN_ERROR',
     message: apiError?.message || 'Something went wrong. Please try again.',
-    fields: apiError?.fields || {}, // per-field errors (form inputs ke neeche dikhate hain)
+    fields: apiError?.fields || {},
   }
+}
+
+export function apiError(error) {
+  if (error?.response) return toApiError(error)
+  return { message: error?.message || 'Request failed. Please try again.' }
 }

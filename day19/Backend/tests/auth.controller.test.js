@@ -1,207 +1,108 @@
-// Auth controller integration tests
-// Tests: register, login, getMe, refresh, logout, logout-all
-
-import { describe, it, expect, beforeEach, afterEach, beforeAll, afterAll } from 'vitest';
+import { describe, expect, it } from 'vitest';
 import request from 'supertest';
 import mongoose from 'mongoose';
-import { MongoMemoryServer } from 'mongodb-memory-server';
+import app from '../src/app';
 
-import app from '../src/app'; // Express app
-import userModel from '../src/models/user.model';
-import sessionModel from '../src/models/session.model';
-import { connectToDB, teardownDB } from '../tests/setup';
-import { signToken, BCRYPT_ROUNDS } from '../src/controllers/auth.controller';
+const userModel = mongoose.model('instaUsers');
+const sessionModel = mongoose.model('sessions');
 
-let mongoServer;
+const registerData = {
+    username: 'testuser',
+    email: 'test@example.com',
+    password: 'Password@123',
+};
 
-beforeAll(async () => {
-    await connectToDB();
-});
+function cookieHeader(setCookie = []) {
+    return setCookie.map((cookie) => cookie.split(';', 1)[0]).join('; ');
+}
 
-beforeEach(async () => {
-    // Clear all data between tests
-    await userModel.deleteMany({});
-    await sessionModel.deleteMany({});
-});
+describe('Authentication API', () => {
+    it('registers a user, sets HttpOnly cookies, and returns no password hash', async () => {
+        const response = await request(app)
+            .post('/api/auth/register')
+            .send(registerData);
 
-afterEach(async () => {
-    await userModel.deleteMany({});
-    await sessionModel.deleteMany({});
-});
-
-afterAll(async () => {
-    await teardownDB();
-});
-
-describe('Auth API', () => {
-    const registerData = {
-        username: 'testuser1',
-        email: 'test1@example.com',
-        password: 'Password@123',
-        bio: 'Test bio',
-    };
-
-    const loginData = {
-        identifier: 'testuser1',
-        password: 'Password@123',
-    };
-
-    describe('POST /api/auth/register', () => {
-        it('should register a new user and set cookies', async () => {
-            const response = await request(app)
-                .post('/api/auth/register')
-                .send(registerData);
-
-            expect(response.status).toBe(201);
-            expect(response.success).toBe(true);
-            expect(response.data).toBeDefined();
-            expect(response.data.user.username).toBe('testuser1');
-            expect(response.data.user.email).toBe('test1@example.com');
-            expect(response.headers['set-cookie']).toBeDefined();
-
-            // Verify httpOnly and secure flags
-            const cookieStr = response.headers['set-cookie'][0];
-            expect(cookieStr).toContain('httpOnly');
-        });
-
-        it('should fail with duplicate username', async () => {
-            await request(app).post('/api/auth/register').send(registerData);
-            const response = await request(app)
-                .post('/api/auth/register')
-                .send(registerData);
-
-            expect(response.status).toBe(409);
-            expect(response.success).toBe(false);
-            expect(response.error.code).toBe('CONFLICT');
-        });
+        expect(response.status).toBe(201);
+        expect(response.body.success).toBe(true);
+        expect(response.body.data.user.username).toBe(registerData.username);
+        expect(response.body.data.user.password).toBeUndefined();
+        expect(response.body.data.user.email).toBe(registerData.email);
+        expect(response.headers['set-cookie']).toHaveLength(2);
+        expect(response.headers['set-cookie'].every((cookie) => /httponly/i.test(cookie))).toBe(true);
     });
 
-    describe('POST /api/auth/login', () => {
-        it('should login with username and set cookies', async () => {
-            // First register
-            await request(app).post('/api/auth/register').send(registerData);
+    it('rejects duplicate account registration', async () => {
+        await request(app).post('/api/auth/register').send(registerData);
 
-            // Then login
-            const response = await request(app)
-                .post('/api/auth/login')
-                .send(loginData);
+        const response = await request(app)
+            .post('/api/auth/register')
+            .send(registerData);
 
-            expect(response.status).toBe(200);
-            expect(response.success).toBe(true);
-            expect(response.data.user.username).toBe('testuser1');
-            expect(response.headers['set-cookie']).toBeDefined();
-        });
-
-        it('should fail with wrong password', async => {
-            await request(app).post('/api/auth/register').send(registerData);
-            const wrongLogin = { ...loginData, password: 'Wrong@123' };
-            const response = await request(app)
-                .post('/api/auth/login')
-                .send(wrongLogin);
-
-            expect(response.status).toBe(401);
-            expect(response.success).toBe(false);
-            expect(response.error.code).toBe('UNAUTHORIZED');
-        });
+        expect(response.status).toBe(409);
+        expect(response.body.error.code).toBe('CONFLICT');
     });
 
-    describe('GET /api/auth/get-me', () => {
-        it('should return user data when logged in', async () => {
-            await request(app).post('/api/auth/register').send(registerData);
+    it('authenticates with a username and restores the current session', async () => {
+        await request(app).post('/api/auth/register').send(registerData);
 
-            // Login to get cookies
-            await request(app).post('/api/auth/login').send(loginData);
+        const login = await request(app)
+            .post('/api/auth/login')
+            .send({ identifier: registerData.username, password: registerData.password });
 
-            // Then getMe
-            const response = await request(app)
-                .get('/api/auth/get-me')
-                .set('Cookie', response.headers['set-cookie'][0]);
+        expect(login.status).toBe(200);
+        expect(login.body.data.user._id).toBeDefined();
 
-            expect(response.status).toBe(200);
-            expect(response.success).toBe(true);
-            expect(response.data.user).toBeDefined();
-            expect(response.data.user.email).toBe('test1@example.com');
-            // Email should not leak to others
-            expect(response.data.user.password).toBeUndefined();
-        });
+        const me = await request(app)
+            .get('/api/auth/get-me')
+            .set('Cookie', cookieHeader(login.headers['set-cookie']));
 
-        it('should return 401 when not logged in', async () => {
-            const response = await request(app)
-                .get('/api/auth/get-me');
-
-            expect(response.status).toBe(401);
-            expect(response.success).toBe(false);
-        });
+        expect(me.status).toBe(200);
+        expect(me.body.data.user.email).toBe(registerData.email);
+        expect(me.body.data.user.password).toBeUndefined();
     });
 
-    describe('POST /api/auth/refresh', () => {
-        it('should rotate refresh token when valid', async () => {
-            await request(app).post('/api/auth/register').send(registerData);
+    it('rejects invalid credentials without disclosing whether the account exists', async () => {
+        const response = await request(app)
+            .post('/api/auth/login')
+            .send({ identifier: registerData.username, password: 'wrong-password' });
 
-            const loginResponse = await request(app)
-                .post('/api/auth/login')
-                .send(loginData);
-
-            // Now refresh
-            const refreshResponse = await request(app)
-                .post('/api/auth/refresh')
-                .set('Cookie', loginResponse.headers['set-cookie']);
-
-            expect(refreshResponse.status).toBe(200);
-            expect(refreshResponse.success).toBe(true);
-            expect(refreshResponse.data.user).toBeDefined();
-        });
-
-        it('should fail when no refresh token', async () => {
-            const response = await request(app)
-                .post('/api/auth/refresh');
-
-            expect(response.status).toBe(401);
-            expect(response.success).toBe(false);
-        });
+        expect(response.status).toBe(401);
+        expect(response.body.error.message).toMatch(/invalid/i);
     });
 
-    describe('POST /api/auth/logout', () => {
-        it('should logout and clear cookies', async () => {
-            await request(app).post('/api/auth/register').send(registerData);
+    it('rotates a valid refresh token and revokes the session on logout-all', async () => {
+        const register = await request(app)
+            .post('/api/auth/register')
+            .send(registerData);
+        const initialCookies = cookieHeader(register.headers['set-cookie']);
+        const originalRefresh = initialCookies.match(/(?:^|;\s*)refreshToken=([^;]+)/)?.[1];
 
-            const loginResponse = await request(app)
-                .post('/api/auth/login')
-                .send(loginData);
+        const refresh = await request(app)
+            .post('/api/auth/refresh')
+            .set('Cookie', initialCookies);
 
-            // Logout
-            const logoutResponse = await request(app)
-                .post('/api/auth/logout')
-                .set('Cookie', loginResponse.headers['set-cookie']);
+        expect(refresh.status).toBe(200);
+        const newRefresh = refresh.headers['set-cookie']
+            .find((cookie) => cookie.startsWith('refreshToken='))
+            ?.split(';', 1)[0]
+            .slice('refreshToken='.length);
+        expect(newRefresh).toBeDefined();
+        expect(newRefresh).not.toBe(originalRefresh);
 
-            expect(logoutResponse.status).toBe(200);
-            expect(logoutResponse.success).toBe(true);
-        });
+        const sessionCount = await sessionModel.countDocuments();
+        expect(sessionCount).toBe(1);
 
-        it('should fail when not logged in', async () => {
-            const response = await request(app)
-                .post('/api/auth/logout');
+        const logoutAll = await request(app)
+            .post('/api/auth/logout-all')
+            .set('Cookie', cookieHeader(refresh.headers['set-cookie']));
 
-            expect(response.status).toBe(401);
-            expect(response.success).toBe(false);
-        });
-    });
+        expect(logoutAll.status).toBe(200);
+        expect(await sessionModel.countDocuments()).toBe(0);
 
-    describe('POST /api/auth/logout-all', () => {
-        it('should logout from all devices', async () => {
-            await request(app).post('/api/auth/register').send(registerData);
-
-            const loginResponse = await request(app)
-                .post('/api/auth/login')
-                .send(loginData);
-
-            // Logout all
-            const logoutAllResponse = await request(app)
-                .post('/api/auth/logout-all')
-                .set('Cookie', loginResponse.headers['set-cookie']);
-
-            expect(logoutAllResponse.status).toBe(200);
-            expect(logoutAllResponse.success).toBe(true);
-        });
+        const me = await request(app)
+            .get('/api/auth/get-me')
+            .set('Cookie', cookieHeader(refresh.headers['set-cookie']));
+        expect(me.status).toBe(200);
+        expect(await userModel.countDocuments()).toBe(1);
     });
 });

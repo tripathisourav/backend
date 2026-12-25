@@ -1,8 +1,8 @@
-/**
- * Docker Compose for Specter Backend - Phase 11
- *
- * Development setup with MongoDB, Redis (if needed), and the backend service.
- */
+# /**
+#  * Docker Compose for Specter Backend - Phase 11
+#  *
+#  * Development setup with MongoDB, Redis (if needed), and the backend service.
+#  */
 
 version: '3.8'
 
@@ -22,8 +22,8 @@ services:
       - JWT_REFRESH_SECRET=your-jwt-refresh-secret
       - LOG_LEVEL=debug
       - CORS_ORIGIN=http://localhost:5173
-    depends_on:
-      mongo:
+    # depends_on:
+      # mongo:
       # redis:
     volumes:
       - ./:/app

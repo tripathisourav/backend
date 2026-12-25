@@ -2,12 +2,21 @@ const express = require('express');
 const profileController = require('../controllers/profile.controller');
 const { identifyUser } = require('../middlewares/auth.middleware');
 const { validate } = require('../middlewares/validate.middleware');
-const { profileEditSchema } = require('../validations/profile.validation');
+const {
+    profileEditSchema,
+    userIdParamsSchema,
+    paginationQuerySchema,
+} = require('../validations/profile.validation');
 
 const profileRouter = express.Router();
 
 // GET /api/profile/:userId - Get public profile data
-profileRouter.get('/:userId', identifyUser, profileController.getProfile);
+profileRouter.get(
+    '/:userId',
+    identifyUser,
+    validate({ params: userIdParamsSchema }),
+    profileController.getProfile
+);
 
 // PUT /api/profile - Edit profile (bio, location, website, avatar)
 profileRouter.put(
@@ -21,6 +30,7 @@ profileRouter.put(
 profileRouter.get(
     '/:userId/followers',
     identifyUser,
+    validate({ params: userIdParamsSchema, query: paginationQuerySchema }),
     profileController.getFollowers
 );
 
@@ -28,6 +38,7 @@ profileRouter.get(
 profileRouter.get(
     '/:userId/following',
     identifyUser,
+    validate({ params: userIdParamsSchema, query: paginationQuerySchema }),
     profileController.getFollowing
 );
 
@@ -35,6 +46,7 @@ profileRouter.get(
 profileRouter.get(
     '/:userId/requests',
     identifyUser,
+    validate({ params: userIdParamsSchema }),
     profileController.getPendingFollowRequests
 );
 
@@ -42,6 +54,7 @@ profileRouter.get(
 profileRouter.get(
     '/:userId/mutuals',
     identifyUser,
+    validate({ params: userIdParamsSchema }),
     profileController.getMutuals
 );
 
@@ -49,6 +62,7 @@ profileRouter.get(
 profileRouter.get(
     '/:userId/suggestions',
     identifyUser,
+    validate({ params: userIdParamsSchema }),
     profileController.getSuggestions
 );
 
@@ -56,6 +70,7 @@ profileRouter.get(
 profileRouter.post(
     '/block/:userId',
     identifyUser,
+    validate({ params: userIdParamsSchema }),
     profileController.blockUser
 );
 
@@ -63,6 +78,7 @@ profileRouter.post(
 profileRouter.post(
     '/unblock/:userId',
     identifyUser,
+    validate({ params: userIdParamsSchema }),
     profileController.unblockUser
 );
 

@@ -39,8 +39,14 @@ const trendingTagsSchema = z.object({
         .default(10),
 });
 
+const recentSearchBodySchema = z.object({
+    query: z.string().trim().min(1).max(100),
+    type: z.enum(['all', 'users', 'posts', 'tags', 'collections']).optional().default('all'),
+});
+
 module.exports = {
     searchUserSchema,
     searchPostsSchema,
     trendingTagsSchema,
+    recentSearchBodySchema,
 };

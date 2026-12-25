@@ -1,12 +1,14 @@
 const profileModel = require('../models/profile.model');
 const userModel = require('../models/user.model');
 const followModel = require('../models/follow.model');
-const likeModel = require('../models/like.model');
 const postModel = require('../models/post.model');
 const { ApiError } = require('../common/ApiError');
 const { asyncHandler } = require('../common/asyncHandler');
 const { sendSuccess } = require('../common/response');
 const { toFile } = require('@imagekit/nodejs');
+const { getImageKit } = require('../config/imagekit');
+const { decodeCursor, encodeCursor } = require('../utils/cursor');
+const { hasBlockBetween } = require('./privacy.service');
 
 /**
  * Get public profile data for a user
@@ -19,6 +21,12 @@ const getProfile = asyncHandler(async (req, res, next) => {
     const profile = await profileModel.findOne({ user: userId }).lean();
     if (!profile) {
         return next(ApiError.notFound('Profile not found'));
+    }
+
+    if (req.user && req.user.id !== profile.user.toString()) {
+        if (await hasBlockBetween(req.user.id, profile.user)) {
+            return next(ApiError.notFound('Profile not found'));
+        }
     }
 
     // Check if profile is private and viewer is not a follower
@@ -251,7 +259,7 @@ const getMutuals = asyncHandler(async (req, res) => {
         .select('following')
         .lean();
 
-    const currentFollowingIds = new Set(currentFollowing.map((f) => f.following));
+    const currentFollowingIds = new Set(currentFollowing.map((f) => f.following.toString()));
 
     // Users that target user follows
     const targetFollowing = await followModel
@@ -259,7 +267,7 @@ const getMutuals = asyncHandler(async (req, res) => {
         .select('following')
         .lean();
 
-    const targetFollowingIds = new Set(targetFollowing.map((f) => f.following));
+    const targetFollowingIds = new Set(targetFollowing.map((f) => f.following.toString()));
 
     // Intersection = mutuals
     const mutualIds = [...currentFollowingIds].filter((id) => targetFollowingIds.has(id));
@@ -284,10 +292,21 @@ const getSuggestions = asyncHandler(async (req, res) => {
         .select('following')
         .lean();
 
-    const followingIds = new Set(following.map((f) => f.following));
+    const followingIds = new Set(following.map((f) => f.following.toString()));
 
     // Exclude current user
-    followingIds.add(userId);
+    followingIds.add(userId.toString());
+
+    const blocks = await blockModel.find({
+        $or: [{ blocker: userId }, { blocked: userId }],
+    }).select('blocker blocked').lean();
+    for (const block of blocks) {
+        followingIds.add(
+            block.blocker.toString() === userId.toString()
+                ? block.blocked.toString()
+                : block.blocker.toString()
+        );
+    }
 
     // Find users who are not followed back, excluding private accounts without mutual follow
     // Simple: get random users excluding current and followed
@@ -319,12 +338,18 @@ const blockUser = asyncHandler(async (req, res) => {
         throw ApiError.notFound('User not found');
     }
 
-    // Add to block list - we'll use the settings.hiddenWords approach but for blocking
-    // For now, we'll create a simple block record or just update user settings
-    // In full implementation, this would involve a Block model
+    await blockModel.updateOne(
+        { blocker: req.user.id, blocked: userId },
+        { $setOnInsert: { blocker: req.user.id, blocked: userId } },
+        { upsert: true }
+    );
+    await followModel.deleteMany({
+        $or: [
+            { follower: req.user.id, following: userId },
+            { follower: userId, following: req.user.id },
+        ],
+    });
 
-    // For now, just acknowledge the block request
-    // The actual block enforcement will be in the shared privacy service
     sendSuccess(res, { message: 'User blocked successfully' });
 });
 
@@ -338,7 +363,7 @@ const unblockUser = asyncHandler(async (req, res) => {
         throw ApiError.badRequest('You cannot unblock yourself');
     }
 
-    // In full implementation, remove from block list
+    await blockModel.deleteOne({ blocker: req.user.id, blocked: userId });
     sendSuccess(res, { message: 'User unblocked successfully' });
 });
 

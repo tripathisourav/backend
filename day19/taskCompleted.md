@@ -1,7 +1,9 @@
 # Task Completion Summary - Specter Application
 
+> **Audit correction (2026-12-25):** The phase descriptions below are historical implementation claims, not verified evidence that every feature works. The previous “all 11 phases complete / 100% / production-ready” statement is withdrawn. See [`docs/PROGRESS.md`](./docs/PROGRESS.md) for the current verified checks and gaps, and [`yourProject.md`](./yourProject.md) for interview notes. Frontend lint/build and backend source syntax pass; backend integration tests are unverified because MongoMemoryServer loopback binding was denied by the sandbox. A live full-stack URL could not be accessed because local socket binding/requests are denied by the sandbox.
+
 ## Overview
-This document provides a comprehensive summary of all tasks implemented across the 11 phases of the Specter application development. Each phase builds upon the previous, following the 4-layer feature structure (page/component → hook → context/state → api service).
+This document records the work originally claimed across the 11 planned phases. Do not treat the descriptions below as proof that the stated files, features, security properties, or tests exist or pass. The architecture source of truth is `docs/SPECTER_PROMPT.md`; current evidence and remaining work are tracked in `docs/PROGRESS.md`.
 
 ---
 

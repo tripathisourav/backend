@@ -1,14 +1,43 @@
 const postModel = require('../models/post.model');
 const likeModel = require('../models/like.model');
+const followModel = require('../models/follow.model');
 const { decodeCursor, encodeCursor } = require('../utils/cursor');
+const { getBlockedUserIds, hasBlockBetween } = require('./privacy.service');
+const { ApiError } = require('../common/ApiError');
 
 // Post ke sath author ka sirf public data bhejte hain - email/password kabhi nahi.
 const PUBLIC_USER_FIELDS = 'username profileImage bio';
+
+async function ensurePostReadable(postId, viewerId) {
+    const post = await postModel.findById(postId).populate('user', 'isPrivate');
+    if (!post) throw ApiError.notFound('Post not found');
+
+    const ownerId = String(post.user?._id ?? post.user);
+    if (ownerId !== String(viewerId)) {
+        if (await hasBlockBetween(ownerId, viewerId)) {
+            throw ApiError.notFound('Post not found');
+        }
+        if (
+            post.user?.isPrivate &&
+            !(await followModel.exists({ follower: viewerId, following: ownerId, status: 'accepted' }))
+        ) {
+            throw ApiError.notFound('Post not found');
+        }
+    }
+    return post;
+}
 
 // Cursor pagination wala post listing (createdAt + _id keyset, skip nahi).
 // Feed aur "apni posts" dono yahi use karte hain.
 async function listPostsPage({ filter = {}, viewerId, limit = 20, cursor } = {}) {
     const query = { ...filter };
+
+    if (viewerId) {
+        const blockedUserIds = await getBlockedUserIds(viewerId);
+        if (blockedUserIds.length) {
+            query.$and = [...(query.$and || []), { user: { $nin: blockedUserIds } }];
+        }
+    }
 
     if (cursor) {
         const { createdAt, _id } = decodeCursor(cursor);
@@ -54,4 +83,4 @@ async function listPostsPage({ filter = {}, viewerId, limit = 20, cursor } = {})
     };
 }
 
-module.exports = { listPostsPage, PUBLIC_USER_FIELDS };
+module.exports = { listPostsPage, PUBLIC_USER_FIELDS, ensurePostReadable };

@@ -39,11 +39,12 @@ function toSelfUser(user) {
     };
 }
 
-function signAccessToken(user) {
+function signAccessToken(user, sessionId) {
     return jwt.sign(
         {
             id: String(user._id),
             username: user.username,
+            sid: String(sessionId),
         },
         process.env.JWT_SECRET,
         { expiresIn: ACCESS_TOKEN_TTL }
@@ -62,10 +63,12 @@ function signRefreshToken(user, sessionId) {
 }
 
 async function createSession(userId, userAgent, ip) {
-    const refreshToken = signRefreshToken({ _id: userId }, new mongoose.Types.ObjectId());
+    const sessionId = new mongoose.Types.ObjectId();
+    const refreshToken = signRefreshToken({ _id: userId }, sessionId);
     const refreshTokenHash = await bcrypt.hash(refreshToken, BCRYPT_ROUNDS);
 
     const session = await sessionModel.create({
+        _id: sessionId,
         user: userId,
         refreshTokenHash,
         userAgent: userAgent || '',
@@ -108,7 +111,7 @@ const registerController = asyncHandler(async (req, res) => {
         req.ip
     );
 
-    setAuthCookie(res, signAccessToken(user));
+    setAuthCookie(res, signAccessToken(user, session._id));
     setRefreshCookie(res, refreshToken);
 
     sendSuccess(res, { user: toSelfUser(user) }, 201);
@@ -141,7 +144,7 @@ const loginController = asyncHandler(async (req, res) => {
         req.ip
     );
 
-    setAuthCookie(res, signAccessToken(user));
+    setAuthCookie(res, signAccessToken(user, session._id));
     setRefreshCookie(res, refreshToken);
 
     sendSuccess(res, { user: toSelfUser(user) });
@@ -203,7 +206,7 @@ const refreshController = asyncHandler(async (req, res) => {
     await session.save();
 
     // Set new cookies
-    setAuthCookie(res, signAccessToken(user));
+    setAuthCookie(res, signAccessToken(user, session._id));
     setRefreshCookie(res, newRefreshToken);
 
     sendSuccess(res, { user: toSelfUser(user) });

@@ -2,6 +2,8 @@ const collectionModel = require('../models/collection.model')
 const postModel = require('../models/post.model')
 const { ApiError } = require('../common/ApiError')
 const { asyncHandler } = require('../common/asyncHandler')
+const { sendSuccess } = require('../common/response')
+const { decodeCursor, encodeCursor } = require('../utils/cursor')
 
 /**
  * Create a new collection
@@ -32,16 +34,15 @@ const createCollection = asyncHandler(async (req, res) => {
  * Get all collections for a user
  */
 const getCollections = asyncHandler(async (req, res) => {
-    const { userId } = req.params
-    const { limit = 10, cursor, onlyPrivate } = req.validated.query
+    const userId = req.user.id
+    const { limit, cursor } = req.validated.query
 
     const { collections, nextCursor } = await collectionModel.getCollections(userId, {
         limit,
-        cursor,
-        onlyPrivate,
+        cursor: cursor ? decodeCursor(cursor) : undefined,
     })
 
-    sendSuccess(res, { collections, nextCursor })
+    sendSuccess(res, { collections }, 200, { nextCursor: nextCursor ? encodeCursor(nextCursor) : null })
 })
 
 /**
@@ -53,6 +54,10 @@ const getCollectionById = asyncHandler(async (req, res) => {
     const collection = await collectionModel.getCollectionById(collectionId)
     if (!collection) {
         throw ApiError.notFound('Collection not found')
+    }
+
+    if (String(collection.user?._id ?? collection.user) !== req.user.id) {
+        throw ApiError.forbidden('You cannot view this collection')
     }
 
     sendSuccess(res, { collection })
@@ -72,22 +77,23 @@ const addPostToCollection = asyncHandler(async (req, res) => {
         throw ApiError.notFound('Collection not found')
     }
 
-    // Check if user owns the collection or it's public
-    if (collection.user.toString() !== userId && collection.isPrivate) {
-        throw ApiError.forbidden('Not authorized to add posts to this private collection')
+    if (collection.user.toString() !== userId) {
+        throw ApiError.forbidden('Not authorized to add posts to this collection')
     }
 
-    // Check if post is already in the collection
-    if (collection.postIds.includes(postId)) {
-        throw ApiError.badRequest('Post is already in this collection')
+    const postExists = await postModel.exists({ _id: postId })
+    if (!postExists) {
+        throw ApiError.notFound('Post not found')
     }
 
-    // Add post to collection
-    collection.postIds.push(postId)
-    await collection.save()
+    await collectionModel.updateOne(
+        { _id: collectionId, user: userId },
+        { $addToSet: { postIds: postId } }
+    )
+    const updatedCollection = await collectionModel.findById(collectionId)
     await collection.populate('user', 'username profileImage')
 
-    sendSuccess(res, { collection })
+    sendSuccess(res, { collection: updatedCollection })
 })
 
 /**
@@ -110,11 +116,13 @@ const removePostFromCollection = asyncHandler(async (req, res) => {
     }
 
     // Remove post from collection
-    collection.postIds = collection.postIds.filter((id) => id.toString() !== postId)
-    await collection.save()
-    await collection.populate('user', 'username profileImage')
+    await collectionModel.updateOne(
+        { _id: collectionId, user: userId },
+        { $pull: { postIds: postId } }
+    )
+    const updatedCollection = await collectionModel.findById(collectionId)
 
-    sendSuccess(res, { collection })
+    sendSuccess(res, { collection: updatedCollection })
 })
 
 /**

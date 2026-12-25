@@ -2,7 +2,12 @@ const express = require('express');
 const searchController = require('../controllers/search.controller');
 const { identifyUser } = require('../middlewares/auth.middleware');
 const { validate } = require('../middlewares/validate.middleware');
-const { searchUserSchema, searchPostsSchema, searchTagsSchema } = require('../validations/search.validation');
+const {
+    searchUserSchema,
+    searchPostsSchema,
+    trendingTagsSchema,
+    recentSearchBodySchema,
+} = require('../validations/search.validation');
 
 const searchRouter = express.Router();
 
@@ -26,6 +31,7 @@ searchRouter.get(
 searchRouter.get(
     '/tags',
     identifyUser,
+    validate({ query: trendingTagsSchema }),
     searchController.getTrendingTags
 );
 
@@ -34,6 +40,19 @@ searchRouter.get(
     '/recent',
     identifyUser,
     searchController.getRecentSearches
+);
+
+searchRouter.post(
+    '/recent',
+    identifyUser,
+    validate({ body: recentSearchBodySchema }),
+    searchController.saveRecentSearch
+);
+
+searchRouter.delete(
+    '/recent',
+    identifyUser,
+    searchController.clearRecentSearches
 );
 
 module.exports = searchRouter;

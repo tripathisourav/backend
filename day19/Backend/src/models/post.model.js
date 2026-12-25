@@ -19,6 +19,11 @@ const postSchema = new mongoose.Schema({
     commentsCount: {
         type: Number,
         default: 0
+    },
+    likesCount: {
+        type: Number,
+        default: 0,
+        min: 0,
     }
 }, { timestamps: true }) // pehle posts me createdAt/updatedAt nahi the, isliye pagination/sort possible nahi tha
 

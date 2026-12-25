@@ -3,16 +3,11 @@ const cookieParser = require('cookie-parser');
 const cors = require('cors');
 const helmet = require('helmet');
 const rateLimit = require('express-rate-limit');
-const http = require('http');
 
 const { notFoundHandler, errorHandler } = require('./middlewares/error.middleware');
 const { requestLogger } = require('./middlewares/requestLogger.middleware');
-const { initSocket } = require('./sockets');
 
 const app = express();
-
-// Create HTTP server for socket.io integration
-const server = http.createServer(app);
 
 // Trust proxy for correct IP behind reverse proxy (nginx, Vercel, etc.)
 app.set('trust proxy', 1);
@@ -50,7 +45,7 @@ app.use(cors({
         return callback(new Error('Not allowed by CORS'));
     },
     credentials: true, // Allow cookies
-    methods: ['GET', 'POST', 'PATCH', 'DELETE', 'OPTIONS'],
+    methods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'],
     allowedHeaders: ['Content-Type', 'Authorization', 'X-Request-ID'],
 }));
 
@@ -87,6 +82,7 @@ const storyRouter = require('./routes/story.route');
 const searchRouter = require('./routes/search.route');
 const notificationRouter = require('./routes/notification.route');
 const messageRouter = require('./routes/message.route');
+const hiddenWordRouter = require('./routes/hiddenWord.route');
 
 app.use('/api/auth', authLimiter, authRouter);
 app.use('/api/post', postRouter);
@@ -99,6 +95,21 @@ app.use('/api/stories', storyRouter);
 app.use('/api/notifications', notificationRouter);
 app.use('/api/messages', messageRouter);
 app.use('/api/search', searchRouter);
+app.use('/api/hidden-words', hiddenWordRouter);
+
+// Keep the legacy API available while exposing the versioned contract used by clients.
+app.use('/api/v1/auth', authLimiter, authRouter);
+app.use('/api/v1/post', postRouter);
+app.use('/api/v1/users', userRouter);
+app.use('/api/v1/profile', profileRouter);
+app.use('/api/v1/comments', commentRouter);
+app.use('/api/v1/collections', collectionRouter);
+app.use('/api/v1/reels', reelRouter);
+app.use('/api/v1/stories', storyRouter);
+app.use('/api/v1/notifications', notificationRouter);
+app.use('/api/v1/messages', messageRouter);
+app.use('/api/v1/search', searchRouter);
+app.use('/api/v1/hidden-words', hiddenWordRouter);
 
 // Health check endpoint (no rate limit, no auth)
 app.get('/health', (_req, res) => {
@@ -113,17 +124,10 @@ app.get('/health', (_req, res) => {
     });
 });
 
-// Apply auth limiter to auth routes
-app.use('/api/auth', authLimiter, authRouter);
-
-// Initialize Socket.io with authentication
-initSocket(server);
-
 // Unknown route -> 404 envelope
 app.use(notFoundHandler);
 
 // Central error handler (must be last, 4 args)
 app.use(errorHandler);
 
-// Export server for socket.io
-module.exports = { app, server };
+module.exports = app;

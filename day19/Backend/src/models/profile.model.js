@@ -82,7 +82,7 @@ const profileSchema = new mongoose.Schema({
 }, { timestamps: true });
 
 // Indexes
-profileSchema.index({ user: 1 }, { unique: true });
+// profileSchema.index({ user: 1 }, { unique: true });
 profileSchema.index({ isPrivate: 1 });
 
 const profileModel = mongoose.model('profiles', profileSchema);

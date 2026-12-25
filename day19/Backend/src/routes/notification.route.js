@@ -1,42 +1,47 @@
 const express = require('express');
 const router = express.Router();
-const { createNotification, getNotifications, markAsRead, markAllAsRead } = require('../services/notification.service');
+const { getNotifications, markAsRead, markAllAsRead } = require('../services/notification.service');
 const { asyncHandler } = require('../common/asyncHandler');
+const { sendSuccess } = require('../common/response');
+const { identifyUser } = require('../middlewares/auth.middleware');
+const { validate } = require('../middlewares/validate.middleware');
+const {
+    notificationIdParamsSchema,
+    notificationsQuerySchema,
+} = require('../validations/notification.validation');
 
-// GET /api/notifications - Get user's notifications
 router.get(
     '/',
+    identifyUser,
+    validate({ query: notificationsQuerySchema }),
     asyncHandler(async (req, res) => {
-        const userId = req.user.id;
-        const page = parseInt(req.query.page) || 1;
-        const limit = parseInt(req.query.limit) || 20;
-        const onlyUnread = req.query.onlyUnread === 'true';
-
-        const result = await getNotifications(userId, page, limit, onlyUnread);
-        sendSuccess(res, result);
+        const result = await getNotifications(req.user.id, req.validated.query);
+        return sendSuccess(
+            res,
+            { notifications: result.notifications },
+            200,
+            { nextCursor: result.nextCursor }
+        );
     })
 );
 
-// PUT /api/notifications/:id/read - Mark notification as read
 router.put(
-    '/:id/read',
+    '/:notificationId/read',
+    identifyUser,
+    validate({ params: notificationIdParamsSchema }),
     asyncHandler(async (req, res) => {
-        const userId = req.user.id;
-        const notificationId = req.params.id;
-
-        const notification = await markAsRead(notificationId, userId);
-        sendSuccess(res, { notification });
+        const { notificationId } = req.validated.params;
+        const notification = await markAsRead(notificationId, req.user.id);
+        return sendSuccess(res, { notification });
     })
 );
 
-// PUT /api/notifications/read-all - Mark all as read
 router.put(
     '/read-all',
+    identifyUser,
     asyncHandler(async (req, res) => {
-        const userId = req.user.id;
-
-        const result = await markAllAsRead(userId);
-        sendSuccess(res, result);
+        const result = await markAllAsRead(req.user.id);
+        return sendSuccess(res, result);
     })
 );
 

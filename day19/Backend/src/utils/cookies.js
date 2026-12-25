@@ -21,7 +21,7 @@ function getRefreshCookieOptions() {
         httpOnly: true,
         sameSite: 'lax',
         secure: process.env.NODE_ENV === 'production',
-        path: '/api/auth/refresh', // Refresh token sirf refresh endpoint par jata hai
+        path: '/api', // Shared by legacy and versioned API auth routes for refresh and logout
         maxAge: REFRESH_COOKIE_MAX_AGE_MS,
     };
 }

@@ -1,4 +1,9 @@
 const { z } = require('zod');
+const { objectIdSchema } = require('./common');
+
+const storyUserParamsSchema = z.object({
+    userId: objectIdSchema,
+});
 
 // Create story schema
 const createStorySchema = z.object({
@@ -37,4 +42,5 @@ module.exports = {
     createHighlightSchema,
     addStoryToHighlightSchema,
     updateHighlightSchema,
+    storyUserParamsSchema,
 };
