@@ -54,7 +54,7 @@ closeFriendsRouter.post(
         const currentUser = await userModel.findByIdAndUpdate(
             currentUserId,
             { $addToSet: { closeFriends: targetUserId } },
-            { new: true, runValidators: true }
+            { returnDocument: 'after', runValidators: true }
         ).select('closeFriends');
 
         // Populate the close friends with user data
@@ -79,7 +79,7 @@ closeFriendsRouter.delete(
         const currentUser = await userModel.findByIdAndUpdate(
             currentUserId,
             { $pull: { closeFriends: targetUserId } },
-            { new: true, runValidators: true }
+            { returnDocument: 'after', runValidators: true }
         ).select('closeFriends');
 
         // Populate the close friends with user data

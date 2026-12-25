@@ -27,4 +27,8 @@ const paginationQuerySchema = z.object({
     cursor: z.string().trim().min(1, 'Cursor cannot be empty').max(500, 'Cursor is too long').optional(),
 });
 
-module.exports = { postIdParamsSchema, createPostBodySchema, paginationQuerySchema };
+const feedQuerySchema = paginationQuerySchema.extend({
+    mode: z.enum(['following', 'for-you']).optional().default('following'),
+});
+
+module.exports = { postIdParamsSchema, createPostBodySchema, paginationQuerySchema, feedQuerySchema };

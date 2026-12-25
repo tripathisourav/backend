@@ -65,7 +65,7 @@ const acceptFollowController = asyncHandler(async (req, res) => {
     const follow = await followModel.findOneAndUpdate(
         { _id: followId, following: userId, status: { $in: ['pending', 'accepted'] } },
         { $set: { status: 'accepted' } },
-        { new: true }
+        { returnDocument: 'after' }
     );
 
     if (!follow) {
@@ -83,7 +83,7 @@ const rejectFollowController = asyncHandler(async (req, res) => {
     const follow = await followModel.findOneAndUpdate(
         { _id: followId, following: req.user.id, status: 'pending' },
         { $set: { status: 'rejected' } },
-        { new: true }
+        { returnDocument: 'after' }
     );
 
     if (!follow) {

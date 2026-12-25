@@ -1,9 +1,11 @@
 const collectionModel = require('../models/collection.model')
-const postModel = require('../models/post.model')
 const { ApiError } = require('../common/ApiError')
 const { asyncHandler } = require('../common/asyncHandler')
 const { sendSuccess } = require('../common/response')
 const { decodeCursor, encodeCursor } = require('../utils/cursor')
+const followModel = require('../models/follow.model')
+const { getBlockedUserIds } = require('./privacy.service')
+const { ensurePostReadable } = require('./post.service')
 
 /**
  * Create a new collection
@@ -60,6 +62,30 @@ const getCollectionById = asyncHandler(async (req, res) => {
         throw ApiError.forbidden('You cannot view this collection')
     }
 
+    const [blockedIds, acceptedFollows] = await Promise.all([
+        getBlockedUserIds(req.user.id),
+        followModel.find({ follower: req.user.id, status: 'accepted' }).select('following').lean(),
+    ])
+    const blockedSet = new Set(blockedIds.map(String))
+    const followedSet = new Set(acceptedFollows.map((follow) => String(follow.following)))
+    collection.postIds = (collection.postIds || [])
+        .filter((post) => {
+            if (!post || !post.user) return false
+            const authorId = String(post.user?._id ?? post.user)
+            if (authorId === req.user.id) return true
+            if (blockedSet.has(authorId)) return false
+            return post.user?.isPrivate !== true || followedSet.has(authorId)
+        })
+        .map((post) => ({
+            ...post,
+            user: post.user ? {
+                _id: post.user._id,
+                username: post.user.username,
+                avatar: post.user.avatar,
+            } : post.user,
+        }))
+    collection.postCount = collection.postIds.length
+
     sendSuccess(res, { collection })
 })
 
@@ -81,17 +107,13 @@ const addPostToCollection = asyncHandler(async (req, res) => {
         throw ApiError.forbidden('Not authorized to add posts to this collection')
     }
 
-    const postExists = await postModel.exists({ _id: postId })
-    if (!postExists) {
-        throw ApiError.notFound('Post not found')
-    }
+    await ensurePostReadable(postId, userId)
 
     await collectionModel.updateOne(
         { _id: collectionId, user: userId },
         { $addToSet: { postIds: postId } }
     )
     const updatedCollection = await collectionModel.findById(collectionId)
-    await collection.populate('user', 'username profileImage')
 
     sendSuccess(res, { collection: updatedCollection })
 })

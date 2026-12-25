@@ -1,12 +1,14 @@
 const postModel = require('../models/post.model');
 const likeModel = require('../models/like.model');
 const followModel = require('../models/follow.model');
+const userModel = require('../models/user.model');
+const mongoose = require('mongoose');
 const { decodeCursor, encodeCursor } = require('../utils/cursor');
 const { getBlockedUserIds, hasBlockBetween } = require('./privacy.service');
 const { ApiError } = require('../common/ApiError');
 
 // Post ke sath author ka sirf public data bhejte hain - email/password kabhi nahi.
-const PUBLIC_USER_FIELDS = 'username profileImage bio';
+const PUBLIC_USER_FIELDS = 'username avatar bio';
 
 async function ensurePostReadable(postId, viewerId) {
     const post = await postModel.findById(postId).populate('user', 'isPrivate');
@@ -83,4 +85,76 @@ async function listPostsPage({ filter = {}, viewerId, limit = 20, cursor } = {})
     };
 }
 
-module.exports = { listPostsPage, PUBLIC_USER_FIELDS, ensurePostReadable };
+async function listPublicFeedPage({ viewerId, limit = 20, cursor } = {}) {
+    const blockedUserIds = await getBlockedUserIds(viewerId);
+    const matchConditions = [];
+
+    if (blockedUserIds.length) {
+        matchConditions.push({
+            user: { $nin: blockedUserIds.map((id) => new mongoose.Types.ObjectId(id)) },
+        });
+    }
+
+    if (cursor) {
+        const { createdAt, _id } = decodeCursor(cursor);
+        matchConditions.push({
+            $or: [
+                { createdAt: { $lt: createdAt } },
+                { createdAt, _id: { $lt: _id } },
+            ],
+        });
+    }
+
+    const docs = await postModel.aggregate([
+        { $match: { isDeleted: { $ne: true }, ...(matchConditions.length ? { $and: matchConditions } : {}) } },
+        {
+            $lookup: {
+                from: userModel.collection.name,
+                localField: 'user',
+                foreignField: '_id',
+                as: 'author',
+            },
+        },
+        { $unwind: '$author' },
+        {
+            $match: {
+                $or: [
+                    { 'author.isPrivate': { $ne: true } },
+                    { user: new mongoose.Types.ObjectId(viewerId) },
+                ],
+            },
+        },
+        { $sort: { createdAt: -1, _id: -1 } },
+        { $limit: limit + 1 },
+        {
+            $set: {
+                user: {
+                    _id: '$author._id',
+                    username: '$author.username',
+                    avatar: '$author.avatar',
+                    bio: '$author.bio',
+                },
+            },
+        },
+        { $unset: 'author' },
+    ]);
+
+    const hasMore = docs.length > limit;
+    const posts = hasMore ? docs.slice(0, limit) : docs;
+    if (posts.length) {
+        const likes = await likeModel
+            .find({ user: viewerId, post: { $in: posts.map((post) => post._id) } })
+            .select('post')
+            .lean();
+        const likedPostIds = new Set(likes.map((like) => String(like.post)));
+        for (const post of posts) post.isLiked = likedPostIds.has(String(post._id));
+    }
+
+    const lastPost = posts[posts.length - 1];
+    return {
+        posts,
+        nextCursor: hasMore && lastPost ? encodeCursor(lastPost) : null,
+    };
+}
+
+module.exports = { listPostsPage, listPublicFeedPage, PUBLIC_USER_FIELDS, ensurePostReadable };

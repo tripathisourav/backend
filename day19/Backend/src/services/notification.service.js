@@ -54,7 +54,7 @@ async function markAsRead(notificationId, userId) {
     const notification = await notificationModel.findOneAndUpdate(
         { _id: notificationId, recipient: userId },
         { $set: { isRead: true } },
-        { new: true }
+        { returnDocument: 'after' }
     );
 
     if (!notification) {

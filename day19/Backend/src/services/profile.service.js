@@ -141,7 +141,7 @@ const editProfile = asyncHandler(async (req, res) => {
             website: website !== undefined ? website : undefined,
             ...(avatarUrl && { avatar: { url: avatarUrl, fileId: avatarFileId } }),
         },
-        { new: true, upsert: true }
+        { returnDocument: 'after', upsert: true }
     );
 
     sendSuccess(res, { profile });

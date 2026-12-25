@@ -12,6 +12,10 @@ const storySchema = new mongoose.Schema({
         type: String,
         required: [true, 'Media URL is required'],
     },
+    fileId: {
+        type: String,
+        default: '',
+    },
     // Media type (video or image)
     mediaType: {
         type: String,
@@ -34,6 +38,18 @@ const storySchema = new mongoose.Schema({
         type: Boolean,
         default: true,
     },
+    expiresAt: {
+        type: Date,
+    },
+    title: {
+        type: String,
+        trim: true,
+        maxlength: 50,
+    },
+    storyIds: [{
+        type: mongoose.Schema.Types.ObjectId,
+        ref: 'stories',
+    }],
     // View count
     viewsCount: {
         type: Number,
@@ -57,7 +73,7 @@ const storySchema = new mongoose.Schema({
 
 // Indexes
 storySchema.index({ user: 1, createdAt: -1 });
-storySchema.index({ isEphemeral: 1, expiresAt: 1 });
+storySchema.index({ expiresAt: 1 }, { expireAfterSeconds: 0 });
 
 // Method to increment view count
 storySchema.methods.incrementViews = async function() {
@@ -102,13 +118,15 @@ storySchema.statics.getStories = async function(userId, { limit = 10, cursor } =
 
 // Static method to get highlights for a user
 storySchema.statics.getHighlights = async function(userId, { limit = 10 } = {}) {
-    const highlights = await this.aggregate([
-        { $match: { user: userId, isEphemeral: false } },
-        { $sort: { 'highlights.title': 1 } },
-        { $limit: limit },
-    ]);
-
-    return highlights;
+    return this.find({ user: userId, isEphemeral: false })
+        .sort({ title: 1, _id: 1 })
+        .limit(limit)
+        .populate({
+            path: 'storyIds',
+            match: { isEphemeral: true, expiresAt: { $gt: new Date() } },
+            select: 'mediaUrl mediaType caption expiresAt',
+        })
+        .lean();
 };
 
 const storyModel = mongoose.model('stories', storySchema);

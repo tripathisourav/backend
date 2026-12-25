@@ -41,6 +41,16 @@ const searchUsers = asyncHandler(async (req, res) => {
         .select('username avatar name bio')
         .limit(limit);
 
+    const followRecords = users.length
+        ? await followModel.find({
+            follower: req.user.id,
+            following: { $in: users.map(({ _id }) => _id) },
+        }).select('following status').lean()
+        : [];
+    const followStatusByUser = new Map(
+        followRecords.map(({ following, status }) => [String(following), status])
+    );
+
     sendSuccess(res, {
         users: users.map(u => ({
             _id: u._id,
@@ -48,6 +58,7 @@ const searchUsers = asyncHandler(async (req, res) => {
             avatar: u.avatar,
             name: u.name,
             bio: u.bio,
+            followStatus: followStatusByUser.get(String(u._id)) || null,
         })),
         query,
     });
@@ -154,7 +165,7 @@ const saveRecentSearch = asyncHandler(async (req, res) => {
     const search = await searchHistoryModel.findOneAndUpdate(
         { user: req.user.id, query: normalizedQuery, type },
         { $set: { updatedAt: new Date() } },
-        { upsert: true, new: true, setDefaultsOnInsert: true }
+        { upsert: true, returnDocument: 'after', setDefaultsOnInsert: true }
     );
 
     const newestSearches = await searchHistoryModel.find({ user: req.user.id })

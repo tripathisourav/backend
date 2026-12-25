@@ -76,6 +76,11 @@ collectionSchema.statics.getCollections = async function(userId, { limit = 10, c
 collectionSchema.statics.getCollectionById = async function(collectionId) {
     const collection = await this.findById(collectionId)
         .populate('user', 'username profileImage')
+            .populate({
+                path: 'postIds',
+                select: 'caption imgUrl createdAt likesCount commentsCount user',
+                populate: { path: 'user', select: 'username avatar isPrivate' },
+            })
         .lean()
 
     if (!collection) {

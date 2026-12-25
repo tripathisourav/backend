@@ -5,10 +5,16 @@ const storyUserParamsSchema = z.object({
     userId: objectIdSchema,
 });
 
+const storyIdParamsSchema = z.object({
+    storyId: objectIdSchema,
+});
+
+const highlightIdParamsSchema = z.object({
+    highlightId: objectIdSchema,
+});
+
 // Create story schema
 const createStorySchema = z.object({
-    mediaUrl: z.string({ message: 'Media URL is required' }).url('Must be a valid URL'),
-    mediaType: z.enum(['image', 'video'], { message: 'Media type must be image or video' }),
     caption: z.string().trim().max(300, 'Caption must be at most 300 characters').optional(),
     viewPrivacy: z.enum(['public', 'followers', 'close_friends'], {
         message: 'View privacy must be public, followers, or close_friends',
@@ -43,4 +49,6 @@ module.exports = {
     addStoryToHighlightSchema,
     updateHighlightSchema,
     storyUserParamsSchema,
+    storyIdParamsSchema,
+    highlightIdParamsSchema,
 };

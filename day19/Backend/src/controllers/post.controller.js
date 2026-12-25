@@ -6,7 +6,7 @@ const { ApiError } = require('../common/ApiError');
 const { asyncHandler } = require('../common/asyncHandler');
 const { sendSuccess } = require('../common/response');
 const { getImageKit } = require('../config/imagekit');
-const { listPostsPage, PUBLIC_USER_FIELDS, ensurePostReadable } = require('../services/post.service');
+const { listPostsPage, listPublicFeedPage, PUBLIC_USER_FIELDS, ensurePostReadable } = require('../services/post.service');
 const { encodeCursor, decodeCursor } = require('../utils/cursor');
 const mongoose = require('mongoose');
 const { logger } = require('../config/logger');
@@ -84,7 +84,7 @@ const likePostController = asyncHandler(async (req, res) => {
             updatedPost = await postModel.findByIdAndUpdate(
                 postId,
                 { $inc: { likesCount: 1 } },
-                { new: true, session }
+                { returnDocument: 'after', session }
             );
         });
     } catch (err) {
@@ -135,7 +135,7 @@ const unlikePostController = asyncHandler(async (req, res) => {
             updatedPost = await postModel.findByIdAndUpdate(
                 postId,
                 { $inc: { likesCount: -1 } },
-                { new: true, session }
+                { returnDocument: 'after', session }
             );
         });
     } finally {
@@ -184,10 +184,13 @@ const getPostDetailsController = asyncHandler(async (req, res) => {
 // GET /api/post/feed -> apni + accepted following ki posts, cursor paginated
 const getFeedController = asyncHandler(async (req, res) => {
     const viewerId = req.user.id;
-    const { limit, cursor } = req.validated.query;
+    const { limit, cursor, mode } = req.validated.query;
 
-    // Feed pehle sabki posts deta tha; ab sirf apni + jinhe accepted follow kiya hai.
-    // (Privacy/block ka shared service Phase 3 me isi jagah lagega.)
+    if (mode === 'for-you') {
+        const { posts, nextCursor } = await listPublicFeedPage({ viewerId, limit, cursor });
+        return sendSuccess(res, { posts }, 200, { nextCursor });
+    }
+
     const followingDocs = await followModel
         .find({ follower: viewerId, status: 'accepted' })
         .select('following')

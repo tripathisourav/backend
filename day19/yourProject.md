@@ -131,7 +131,7 @@ Counter fields are denormalized for efficient reads. Each update must correspond
 
 ### Feed, posts and likes
 
-The feed API returns the authenticated user's posts and posts from accepted follows, using cursor pagination based on creation time and ID. The shared post service populates a restricted public user projection and batches like-state lookups rather than issuing one query per post. The frontend uses a shared Axios client and React Query to fetch/mutate server state.
+The feed supports two cursor-paginated modes: Following returns the authenticated user's posts and posts from accepted follows; For You returns public-account posts plus the viewer's own posts. The For You aggregation excludes private authors unless they are the viewer, and both modes exclude blocked users. The shared post service returns a restricted author projection and batches like-state lookups rather than issuing one query per post.
 
 Post creation currently sends a multipart image to the backend. Multer applies upload limits; the server uploads to ImageKit and persists the resulting media URL. If database persistence fails after upload, the controller attempts to delete the orphaned ImageKit file. This is **server-mediated upload**, not the prompt's planned direct browser-to-ImageKit signed upload flow.
 
@@ -145,13 +145,13 @@ The block feature now persists a unique block relationship, removes both directi
 
 ### Comments and collections
 
-Comments are attached to a post and can reference a parent comment. Creation updates the post comment counter; deletion soft-deletes the comment and decrements the counter. Comment likes have a separate relationship model and are checked with post visibility. Collections organize post IDs for a user, with privacy/ownership rules enforced by collection routes/services.
+Comments are attached to a post and can reference a parent comment. Creation updates the post comment counter; deletion soft-deletes the comment and decrements the counter. Comment likes have a separate relationship model and are checked with post visibility. Collections organize saved post IDs for one user. The Saved page expands a collection to fetch its saved posts, show image/caption/author, and remove an item. The API returns only posts still visible to the collection owner (public, own, or accepted-follow private content); blocked, deleted, and inaccessible private posts are omitted. Adding a post also verifies that the user can currently view it.
 
 ### Reels, stories and highlights
 
-Reel feed/detail/like behavior exists, with cursor pagination, visibility checks, view-count changes and like status. The backend does not yet provide the complete create/upload lifecycle required for reels.
+The Reels page fetches the viewer's and accepted follows' reels with cursor pagination, renders playable native video controls, and supports optimistic likes with rollback on API errors. The backend increments views as reels are fetched. There is no reel creation/upload API or composer yet, so this page is a viewer rather than a complete reel publishing workflow.
 
-Stories support audience filters (`public`, `followers`, `close_friends`) and cursor pagination, as well as highlight-related routes. The current story creation path accepts media references supplied by the client rather than using the prompt's ImageKit signed-file verification flow. Verify expiry/TTL cleanup, view tracking, and every highlight authorization path before calling the story lifecycle production-complete.
+Stories support multipart image/video uploads to ImageKit, audience selection (`public`, `followers`, `close_friends`), a personalized active-story feed, cursor pagination, 24-hour expiry, owner deletion, unique view tracking, and highlights containing active stories. This is server-mediated upload, not the prompt's signed direct upload flow. TTL cleanup and full highlight authorization still need environment-level verification; advanced stickers, polls/questions, replies and timed auto-advance are not implemented.
 
 ### Search and notifications
 
@@ -159,7 +159,7 @@ Search routes support users/posts/tags and include protections such as regex esc
 
 ### Messages and Socket.IO
 
-The message service checks recipient messaging preferences and current block state before sending. Socket.IO is initialized on the HTTP server and authenticates a connection before joining user rooms. REST APIs should remain the source of truth for message history; socket events are transport notifications. The complete event authorization, group conversations, delivery/read behavior, and reconnect semantics still need audit against the prompt.
+The message service checks recipient messaging preferences and current block state before sending. In Explore, search results now expose follow/request status and a Message action. Incoming follow requests can be accepted/rejected from the Explore page. The Message action opens `/messages?recipient=<userId>`, so the recipient conversation can be started even when no dialog exists yet. The Messages page still loads history and sends text via REST; realtime message delivery, group conversations, delivery/read behavior, and reconnect semantics still need audit against the prompt.
 
 ### Settings and safety
 
@@ -167,7 +167,7 @@ Hidden-word routes exist, and user settings store message/privacy preferences. T
 
 ## 8. Frontend composition and design
 
-`App.jsx` builds the React Router route tree and provides Auth, Theme, Query Client, and Notification contexts. Protected routes use the auth provider; the shared shell provides navigation. Feature folders keep page components and feature logic grouped together. A central Axios client uses `/api/v1`, credentials, and refresh handling; Vite proxies `/api` and `/socket.io` to the backend in development.
+`App.jsx` builds the React Router route tree and provides Auth, Theme, Query Client, and Notification contexts. Protected routes use the auth provider; the shared shell provides navigation. Feature folders keep page components and feature logic grouped together. A central Axios client uses `/api/v1`, credentials, and refresh handling; Vite proxies `/api` and `/socket.io` to the backend in development (currently `http://localhost:3001` by default, configurable with `VITE_API_PROXY_TARGET`).
 
 The mockups in `docs/design/` establish a visual direction: dark/light spectral-glass palette, vertical story rail, floating bottom navigation dock, media-first layout, and distinctive Specter logo. They are references, not proof that every responsive state, motion, keyboard flow, or WCAG requirement is complete. Compare actual UI behavior at mobile and desktop widths when reviewing the design.
 
@@ -198,9 +198,13 @@ The expected Vite development address is usually `http://localhost:5173`; the AP
 - `Frontend`: `npm.cmd run lint` passed.
 - `Frontend`: `npm.cmd run build` passed.
 - `Backend`: `node --check` over `Backend/src/**/*.js` and `Backend/server.js` passed; `require('./src/app')` and `require('./src/sockets')` succeeded without opening listeners.
-- `Backend`: `npm.cmd test -- --reporter=dot` could not complete because MongoMemoryServer's replica set attempted a loopback connection and the sandbox returned `EACCES`. Treat backend integration behavior as **not verified** here.
+- `Backend`: the first `npm.cmd test -- --reporter=dot` run completed with 12 passing and 1 failing test. It found that refresh tokens could be identical when refreshed within one second. A random JWT ID was added, and the logout-all test now checks the still-held access cookie. The rerun was blocked before tests by MongoMemoryServer loopback `EACCES`; the fix remains integration-unverified.
+- `Backend`: a focused run of `npm.cmd test -- collection.controller.test.js post.controller.test.js` passed (6 tests). It covered feed membership and saved-post privacy/block filtering. After adding a separate assertion for rejecting a save of inaccessible private content, a rerun was blocked by MongoMemoryServer loopback `EACCES`; that new assertion is not integration-verified.
+- `Frontend`: after the Stories, Reels, and Saved collection UI work, `npm.cmd run lint` and `npm.cmd run build` passed.
 - `Frontend`: `npm.cmd run test:e2e -- --list` passed test discovery; browser flows were not executed.
-- Vite announced `http://127.0.0.1:5173/`, but local HTTP requests were denied by sandbox socket permissions. The API health check was blocked the same way; there is no verified accessible full-stack URL.
+- Focused Playwright scenarios for the Explore follow/request/chat flow were added, but execution could not start because browser binaries are not installed in this environment.
+- Browser smoke check: `http://localhost:5173/` loaded and, after the backend port change, `http://localhost:3001/health` returned `200` with status `ok`. The authenticated feature flow was not verified; no test records were created.
+- Desktop UI automation returned no windows, and shell HTTP requests to loopback were inaccessible from this session.
 
 ## 10. Known gaps against the architecture prompt
 
@@ -209,12 +213,13 @@ The prompt is aspirational and stricter than the current implementation. Confirm
 1. Architecture is feature-separated folders, not the requested `modules/<feature>/...` layout.
 2. Media flow is not the required signed direct upload with server-side fileId/folder/type/size/duration verification.
 3. Posts are not the complete multi-media/crop/draft/edit/archive/pin workflow; reels lack a complete creation/upload path.
-4. Story expiry/cleanup and full viewer/reply/poll/question behavior need implementation/verification.
-5. Recent-search history persistence was added in this audit, but its database-backed behavior still needs test coverage.
-6. Block enforcement is newly implemented across selected paths, including search, messages, notifications and story/post/reel reads, but still needs complete coverage and two-account tests.
-7. Mute/restrict/report/admin, session/password/account controls and some DM/group/socket requirements are incomplete or not verified.
-8. Redis/BullMQ adapters, cleanup/reconciliation jobs, full accessibility/motion checks, and deployment verification are not established by the checks above.
-9. Automated backend tests are blocked in this sandbox; frontend E2E tests were not run.
+4. Story expiry/cleanup needs production verification; full viewer/reply/poll/question behavior is incomplete.
+5. Reel creation/upload is not implemented. The Reels page is a paginated viewer with likes only.
+6. Recent-search history persistence was added in this audit, but its database-backed behavior still needs test coverage.
+7. Block enforcement is newly implemented across selected paths, including search, messages, notifications and story/post/reel reads, but still needs complete coverage and two-account tests.
+8. Mute/restrict/report/admin, session/password/account controls and some DM/group/socket requirements are incomplete or not verified.
+9. Redis/BullMQ adapters, cleanup/reconciliation jobs, full accessibility/motion checks, and deployment verification are not established by the checks above.
+10. Authenticated browser flows remain unverified in this sandbox; no user-account test data was written.
 
 ## 11. Files not needed to serve the normal application
 
@@ -271,7 +276,7 @@ The current upload is server-mediated. The planned direct-upload design needs sh
 ### Testing and operations
 
 **What is verified right now?**  
-Frontend ESLint and production build pass; backend JavaScript syntax passes. Backend integration tests are not verified because MongoMemoryServer loopback binding is denied by the sandbox.
+Frontend ESLint/build and backend syntax/module loading pass. A first backend test run found one refresh-rotation failure, which was fixed but could not be rerun because MongoMemoryServer loopback binding returned sandbox `EACCES`. The browser loaded the app and health endpoint, but authenticated feature flows were not tested.
 
 **What would you do before production?**  
 Run two-account authorization tests, complete block/privacy coverage, verify media authorization and cleanup, run backend integration and browser tests in an environment permitting test DB ports, audit secrets/config, and validate deployment, observability and recovery flows.

@@ -17,7 +17,17 @@ export const useCollection = () => {
   })
   const addPostMutation = useMutation({
     mutationFn: async ({ collectionId, postId }) => (await api.post(`/collections/${collectionId}/posts`, { postId })).data.data,
-    onSuccess: () => queryClient.invalidateQueries({ queryKey }),
+    onSuccess: (_data, { collectionId }) => Promise.all([
+      queryClient.invalidateQueries({ queryKey }),
+      queryClient.invalidateQueries({ queryKey: ['collection', collectionId] }),
+    ]),
+  })
+  const removePostMutation = useMutation({
+    mutationFn: async ({ collectionId, postId }) => (await api.delete(`/collections/${collectionId}/posts`, { data: { postId } })).data.data,
+    onSuccess: (_data, { collectionId }) => Promise.all([
+      queryClient.invalidateQueries({ queryKey }),
+      queryClient.invalidateQueries({ queryKey: ['collection', collectionId] }),
+    ]),
   })
   const deleteMutation = useMutation({
     mutationFn: async (collectionId) => (await api.delete(`/collections/${collectionId}`)).data.data,
@@ -32,6 +42,8 @@ export const useCollection = () => {
     addPostToCollection: (collectionId, postId) => addPostMutation.mutateAsync({ collectionId, postId }),
     isAddingPost: addPostMutation.isPending,
     addPostError: addPostMutation.error,
+    removePostFromCollection: (collectionId, postId) => removePostMutation.mutateAsync({ collectionId, postId }),
+    isRemovingPost: removePostMutation.isPending,
     deleteCollection: deleteMutation.mutateAsync,
     isCreatingCollection: createMutation.isPending,
     isDeletingCollection: deleteMutation.isPending,

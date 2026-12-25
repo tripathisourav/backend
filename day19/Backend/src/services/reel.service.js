@@ -110,7 +110,7 @@ const likeReel = asyncHandler(async (req, res) => {
             updatedReel = await reelModel.findByIdAndUpdate(
                 reelId,
                 { $inc: { likesCount: 1 } },
-                { new: true, session },
+                { returnDocument: 'after', session },
             )
         })
     } catch (error) {

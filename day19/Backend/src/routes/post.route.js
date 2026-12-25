@@ -3,7 +3,7 @@ const multer = require('multer'); // multipart/form-data padhne ke liye (express
 const postController = require('../controllers/post.controller');
 const { identifyUser } = require('../middlewares/auth.middleware');
 const { validate } = require('../middlewares/validate.middleware');
-const { postIdParamsSchema, createPostBodySchema, paginationQuerySchema } = require('../validations/post.validation');
+const { postIdParamsSchema, createPostBodySchema, paginationQuerySchema, feedQuerySchema } = require('../validations/post.validation');
 const { ApiError } = require('../common/ApiError');
 
 const postRouter = express.Router();
@@ -68,6 +68,6 @@ postRouter.post('/unlike/:postId', identifyUser, validate({ params: postIdParams
  * @description Apni + following ki posts, cursor paginated (max limit 30)
  * @access Private
  */
-postRouter.get('/feed', identifyUser, validate({ query: paginationQuerySchema }), postController.getFeedController);
+postRouter.get('/feed', identifyUser, validate({ query: feedQuerySchema }), postController.getFeedController);
 
 module.exports = postRouter;

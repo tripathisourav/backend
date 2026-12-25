@@ -10,6 +10,7 @@ const userModel = require('../models/user.model');
 const sessionModel = require('../models/session.model');
 const jwt = require('jsonwebtoken');
 const bcrypt = require('bcryptjs');
+const { randomBytes } = require('node:crypto');
 const { ApiError } = require('../common/ApiError');
 const { asyncHandler } = require('../common/asyncHandler');
 const { sendSuccess } = require('../common/response');
@@ -58,7 +59,10 @@ function signRefreshToken(user, sessionId) {
             sid: String(sessionId), // Session ID for rotation tracking
         },
         process.env.JWT_REFRESH_SECRET || process.env.JWT_SECRET,
-        { expiresIn: REFRESH_TOKEN_TTL }
+        {
+            expiresIn: REFRESH_TOKEN_TTL,
+            jwtid: randomBytes(16).toString('hex'),
+        }
     );
 }
 

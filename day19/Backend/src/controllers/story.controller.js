@@ -1,8 +1,6 @@
 const storyService = require('../services/story.service');
 const storyModel = require('../models/story.model');
-const postModel = require('../models/post.model');
 const userModel = require('../models/user.model');
-const likeModel = require('../models/like.model');
 const { ApiError } = require('../common/ApiError');
 const { asyncHandler } = require('../common/asyncHandler');
 const { sendSuccess } = require('../common/response');
@@ -11,9 +9,13 @@ const { sendSuccess } = require('../common/response');
  * Create a new story (echo)
  */
 const createStory = asyncHandler(async (req, res) => {
-    const { mediaUrl, mediaType, caption } = req.validated.body;
-
-    const story = await storyService.createStory(req, res);
+    const { caption, viewPrivacy } = req.validated.body;
+    const story = await storyService.createStory({
+        userId: req.user.id,
+        file: req.file,
+        caption,
+        viewPrivacy,
+    });
 
     sendSuccess(res, { story }, 201);
 });
@@ -42,6 +44,16 @@ const getPublicStories = asyncHandler(async (req, res) => {
     const { stories, nextCursor } = await storyService.getPublicStories({ limit, cursor, viewerId });
 
     sendSuccess(res, { stories, nextCursor });
+});
+
+const recordStoryView = asyncHandler(async (req, res) => {
+    const result = await storyService.recordStoryView(req.validated.params.storyId, req.user.id);
+    sendSuccess(res, result);
+});
+
+const deleteStory = asyncHandler(async (req, res) => {
+    const result = await storyService.deleteStory(req.validated.params.storyId, req.user.id);
+    sendSuccess(res, result);
 });
 
 /**
@@ -93,7 +105,7 @@ const addStoryToHighlight = asyncHandler(async (req, res) => {
     const userId = req.user.id;
 
     // Find the highlight
-    const highlight = await storyModel.findById(highlightId);
+    const highlight = await storyModel.findOne({ _id: highlightId, isEphemeral: false });
     if (!highlight) {
         throw ApiError.notFound('Highlight not found');
     }
@@ -104,7 +116,17 @@ const addStoryToHighlight = asyncHandler(async (req, res) => {
     }
 
     // Add storyId to storyIds array if not already present
-    if (!highlight.storyIds.includes(storyId)) {
+    const story = await storyModel.findOne({
+        _id: storyId,
+        user: userId,
+        isEphemeral: true,
+        expiresAt: { $gt: new Date() },
+    });
+    if (!story) {
+        throw ApiError.notFound('Active story not found');
+    }
+
+    if (!highlight.storyIds.some((id) => String(id) === String(storyId))) {
         highlight.storyIds.push(storyId);
         await highlight.save();
     }
@@ -121,7 +143,7 @@ const removeStoryFromHighlight = asyncHandler(async (req, res) => {
     const userId = req.user.id;
 
     // Find the highlight
-    const highlight = await storyModel.findById(highlightId);
+    const highlight = await storyModel.findOne({ _id: highlightId, isEphemeral: false });
     if (!highlight) {
         throw ApiError.notFound('Highlight not found');
     }
@@ -142,9 +164,7 @@ const removeStoryFromHighlight = asyncHandler(async (req, res) => {
  * Get all highlights for a user
  */
 const getUserHighlights = asyncHandler(async (req, res) => {
-    const { userId } = req.params;
-
-    const highlights = await storyModel.getHighlights(userId);
+    const highlights = await storyModel.getHighlights(req.user.id);
 
     sendSuccess(res, { highlights });
 });
@@ -155,7 +175,15 @@ const getUserHighlights = asyncHandler(async (req, res) => {
 const getHighlightById = asyncHandler(async (req, res) => {
     const { highlightId } = req.params;
 
-    const highlight = await storyModel.findById(highlightId);
+    const highlight = await storyModel.findOne({
+        _id: highlightId,
+        user: req.user.id,
+        isEphemeral: false,
+    }).populate({
+        path: 'storyIds',
+        match: { isEphemeral: true, expiresAt: { $gt: new Date() } },
+        select: 'mediaUrl mediaType caption expiresAt',
+    });
     if (!highlight) {
         throw ApiError.notFound('Highlight not found');
     }
@@ -172,7 +200,7 @@ const updateHighlight = asyncHandler(async (req, res) => {
     const userId = req.user.id;
 
     // Find the highlight
-    const highlight = await storyModel.findById(highlightId);
+    const highlight = await storyModel.findOne({ _id: highlightId, isEphemeral: false });
     if (!highlight) {
         throw ApiError.notFound('Highlight not found');
     }
@@ -198,7 +226,7 @@ const deleteHighlight = asyncHandler(async (req, res) => {
     const userId = req.user.id;
 
     // Find the highlight
-    const highlight = await storyModel.findById(highlightId);
+    const highlight = await storyModel.findOne({ _id: highlightId, isEphemeral: false });
     if (!highlight) {
         throw ApiError.notFound('Highlight not found');
     }
@@ -218,6 +246,8 @@ module.exports = {
     createStory,
     getStories,
     getPublicStories,
+    recordStoryView,
+    deleteStory,
     createHighlight,
     addStoryToHighlight,
     removeStoryFromHighlight,

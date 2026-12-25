@@ -8,7 +8,7 @@ export default function DMConversation({ recipientId }) {
   const [error, setError] = useState('')
   const queryClient = useQueryClient()
   const queryKey = ['messages', recipientId]
-  const { data, isLoading } = useQuery({
+  const { data, isLoading, error: loadError } = useQuery({
     queryKey,
     queryFn: async () => (await api.get(`/messages/${recipientId}`)).data.data,
   })
@@ -18,6 +18,7 @@ export default function DMConversation({ recipientId }) {
       setContent('')
       setError('')
       queryClient.invalidateQueries({ queryKey })
+      queryClient.invalidateQueries({ queryKey: ['messages', 'dialogs'] })
     },
     onError: (requestError) => setError(apiError(requestError).message),
   })
@@ -27,6 +28,7 @@ export default function DMConversation({ recipientId }) {
     <section className="conversation">
       <div className="message-list" aria-live="polite">
         {isLoading && <p>Loading messages…</p>}
+        {loadError && <p className="form-error" role="alert">Could not load this conversation: {apiError(loadError).message}</p>}
         {messages.map((message) => <p className="message-bubble" key={message._id}>{message.content}</p>)}
       </div>
       <form className="inline-form" onSubmit={(event) => { event.preventDefault(); if (content.trim()) sendMessage.mutate() }}>

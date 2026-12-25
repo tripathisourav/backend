@@ -92,17 +92,18 @@ describe('Authentication API', () => {
         const sessionCount = await sessionModel.countDocuments();
         expect(sessionCount).toBe(1);
 
+        const activeCookies = cookieHeader(refresh.headers['set-cookie']);
         const logoutAll = await request(app)
             .post('/api/auth/logout-all')
-            .set('Cookie', cookieHeader(refresh.headers['set-cookie']));
+            .set('Cookie', activeCookies);
 
         expect(logoutAll.status).toBe(200);
         expect(await sessionModel.countDocuments()).toBe(0);
 
         const me = await request(app)
             .get('/api/auth/get-me')
-            .set('Cookie', cookieHeader(refresh.headers['set-cookie']));
-        expect(me.status).toBe(200);
+            .set('Cookie', activeCookies);
+        expect(me.status).toBe(401);
         expect(await userModel.countDocuments()).toBe(1);
     });
 });
