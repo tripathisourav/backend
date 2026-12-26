@@ -10,7 +10,7 @@ const { hasBlockBetween, getBlockedUserIds } = require('./privacy.service')
 
 async function findVisibleReel(reelId, viewerId) {
     const reel = await reelModel.findById(reelId)
-        .select('_id user likesCount')
+        .select('_id user likesCount isCompleted')
         .populate('user', 'isPrivate')
     if (!reel) throw ApiError.notFound('Reel not found')
 
@@ -27,6 +27,21 @@ async function findVisibleReel(reelId, viewerId) {
         throw ApiError.notFound('Reel not found')
     }
     return reel
+}
+
+/**
+ * Mark a reel as fully watched/completed by a viewer
+ */
+async function markReelCompleted(reelId, viewerId) {
+    const reel = await findVisibleReel(reelId, viewerId)
+
+    const updated = await reelModel.findByIdAndUpdate(
+        reelId,
+        { isCompleted: true },
+        { new: true, runValidators: true }
+    ).select('isCompleted')
+
+    return updated.isCompleted
 }
 
 const getReelsFeed = asyncHandler(async (req, res) => {
@@ -178,4 +193,5 @@ module.exports = {
     likeReel,
     unlikeReel,
     getReelById,
+    markReelCompleted,
 }

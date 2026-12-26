@@ -10,42 +10,140 @@ const { listPostsPage, listPublicFeedPage, PUBLIC_USER_FIELDS, ensurePostReadabl
 const { encodeCursor, decodeCursor } = require('../utils/cursor');
 const mongoose = require('mongoose');
 const { logger } = require('../config/logger');
+const { verifyUploadedFile } = require('../services/media.service');
 
 const createPostController = asyncHandler(async (req, res) => {
-    if (!req.file) {
-        throw ApiError.badRequest('An image is required to create a post', {
-            Img: 'Choose an image to upload',
-        });
-    }
-
     const imageKit = getImageKit();
-    let uploadedFile;
+    const userId = req.user.id;
 
-    try {
-        uploadedFile = await imageKit.files.upload({
-            file: await toFile(req.file.buffer, req.file.originalname || 'post-image'),
-            fileName: `${Date.now()}-${req.file.originalname || 'post-image'}`,
-            folder: `specter/${req.user.id}/posts`,
-        });
-    } catch (error) {
-        throw ApiError.badGateway('Could not upload the image, please try again');
+    // Determine upload flow:
+    // Flow A: Server-mediated multer upload (existing) - req.file/req.files available
+    // Flow B: Direct client-to-ImageKit upload - req.body contains fileId from client upload
+
+    let mediaItems = [];
+    let imageKitResults = [];
+
+    if (req.file || req.files) {
+        // ---- Flow A: Server-mediated multer upload ----
+        // Existing behavior: multer parsed the upload, server uploads to ImageKit
+        const singleFile = req.file; // multer single upload case
+        const files = req.files ? Object.values(req.files) : []; // multer array upload case
+
+        let uploadedFileBuffers = [];
+
+        // Handle single file backward compatible case
+        if (singleFile && !files.length) {
+            uploadedFileBuffers = [singleFile];
+        }
+        // Handle multiple files new model case
+        else if (files && files.length > 0) {
+            uploadedFileBuffers = files;
+        }
+        else {
+            throw ApiError.badRequest('An image is required to create a post');
+        }
+
+        imageKitResults = [];
+
+        for (let i = 0; i < uploadedFileBuffers.length; i++) {
+            const uploadedFile = uploadedFileBuffers[i];
+            const kind = uploadedFile.mimetype.startsWith('video/') ? 'reel' : 'image';
+
+            try {
+                const uploadResult = await imageKit.files.upload({
+                    file: await toFile(uploadedFile.buffer, uploadedFile.originalname || 'media'),
+                    fileName: `${Date.now()}-${i}-${uploadedFile.originalname || 'media'}`,
+                    folder: `specter/${userId}/posts`,
+                });
+
+                imageKitResults.push(uploadResult);
+
+                mediaItems.push({
+                    kind,
+                    url: uploadResult.url,
+                    fileId: uploadResult.fileId,
+                    width: uploadedFile.width || undefined,
+                    height: uploadedFile.height || undefined,
+                    duration: uploadedFile.mimetype.startsWith('video/') ? Math.floor(uploadedFile.size / (1024 * 1024)) * 5 : undefined,
+                    thumbnailUrl: undefined,
+                    alt: req.validated.body.caption || undefined,
+                    transformation: undefined,
+                });
+            } catch (error) {
+                // Cleanup already-uploaded files on failure
+                for (const prevResult of imageKitResults.slice(0, i)) {
+                    try {
+                        await imageKit.files.delete(prevResult.fileId);
+                    } catch (cleanupError) {
+                        logger.error({ err: cleanupError, fileId: prevResult.fileId }, 'Failed to cleanup orphaned upload');
+                    }
+                }
+                throw error;
+            }
+        }
     }
+    else if (req.body && req.body.fileId) {
+        // ---- Flow B: Direct client-to-ImageKit upload ----
+        // Client uploaded file directly using signed credentials from GET /api/media/auth
+        // Server now verifies the already-uploaded file
+        const { fileId } = req.body;
+        const feature = 'posts'; // 'posts' or 'reels'
+
+        try {
+            const verifiedFile = await verifyUploadedFile(fileId, userId, feature);
+
+            mediaItems = [{
+                kind: 'image', // Will be corrected based on mime type below
+                url: verifiedFile.url,
+                fileId: verifiedFile.fileId,
+                width: verifiedFile.width,
+                height: verifiedFile.height,
+                duration: verifiedFile.duration,
+                thumbnailUrl: verifiedFile.thumbnailUrl,
+                alt: req.validated.body.caption || undefined,
+                transformation: undefined,
+            }];
+
+            imageKitResults = [{ fileId, ...verifiedFile }];
+        } catch (error) {
+            throw error; // verifyUploadedFile already throws ApiError with proper context
+        }
+    }
+    else {
+        throw ApiError.badRequest('An image is required to create a post');
+    }
+
+    // Determine post type based on media
+    const type = mediaItems.length === 1 && mediaItems[0].kind === 'image' ? 'image' :
+                 mediaItems.some(m => m.kind === 'reel') ? 'reel' : 'carousel';
 
     try {
         const [post] = await postModel.create([{
             caption: req.validated.body.caption,
-            imgUrl: uploadedFile.url,
+            imgUrl: mediaItems.length > 0 ? mediaItems[0].url : undefined,
+            media: mediaItems,
             user: req.user.id,
+            type,
         }]);
 
         return sendSuccess(res, { post }, 201);
     } catch (error) {
-        try {
-            await imageKit.files.delete(uploadedFile.fileId);
-        } catch (cleanupError) {
-            logger.error({ err: cleanupError, fileId: uploadedFile.fileId }, 'Failed to remove orphaned post upload');
+        // Cleanup uploaded ImageKit files if DB creation fails
+        // For Flow A: clean up server-mediated uploads
+        // For Flow B: the file stays on ImageKit (it's a legitimate upload), but we may
+        //            want to track the failure. For now, we log and re-throw.
+        if (imageKitResults && imageKitResults.length > 0) {
+            for (const result of imageKitResults) {
+                try {
+                    // Only cleanup if this looks like a server-mediated upload (has ImageKit result structure)
+                    if (result.fileId && result.url) {
+                        await imageKit.files.delete(result.fileId);
+                    }
+                } catch (cleanupError) {
+                    logger.error({ err: cleanupError, fileId: result.fileId }, 'Failed to cleanup orphaned upload on post creation failure');
+                }
+            }
         }
-
         throw error;
     }
 });

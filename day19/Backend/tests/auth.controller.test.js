@@ -3,6 +3,7 @@ import request from 'supertest';
 import mongoose from 'mongoose';
 import app from '../src/app';
 
+
 const userModel = mongoose.model('instaUsers');
 const sessionModel = mongoose.model('sessions');
 

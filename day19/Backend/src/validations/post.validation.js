@@ -13,6 +13,20 @@ const createPostBodySchema = z.object({
         .max(2200, 'Caption must be at most 2200 characters')
         .optional()
         .default(''),
+    // Media array: 1-10 items with kind, url, and optional metadata
+    media: z.array(z.object({
+        kind: z.enum(['image', 'carousel', 'reel']).default('image'),
+        url: z.string().url('Must be a valid URL'),
+        fileId: z.string().optional(),
+        width: z.number().int().optional(),
+        height: z.number().int().optional(),
+        duration: z.number().int().optional(),
+        thumbnailUrl: z.string().optional(),
+        alt: z.string().optional(),
+        transformation: z.string().optional(),
+    })).max(10, 'Maximum 10 media items allowed').min(1, 'At least one media item required'),
+    // Post type: image, carousel, or reel
+    type: z.enum(['image', 'carousel', 'reel']).default('image'),
 });
 
 // Cursor pagination ke query params. Max limit 30 (section 3).

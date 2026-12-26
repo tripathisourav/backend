@@ -13,6 +13,8 @@ function cookieHeader(setCookie = []) {
     return setCookie.map((cookie) => cookie.split(';', 1)[0]).join('; ');
 }
 
+
+
 async function register(username) {
     const response = await request(app)
         .post('/api/auth/register')

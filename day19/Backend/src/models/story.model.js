@@ -68,6 +68,27 @@ const storySchema = new mongoose.Schema({
             ref: 'instaUsers',
         },
     ],
+    // Story text content
+    text: {
+        type: String,
+        trim: true,
+        maxlength: 200,
+    },
+    // Story stickers (reactions, GIFs, etc.)
+    stickers: [{
+        type: String, // sticker ID/uri from ImageKit or custom
+        kind: {
+            type: String,
+            enum: ['poll', 'quiz', 'emoji', 'gif', 'music'],
+        },
+        position: {
+            type: {
+                x: { type: Number, min: 0, max: 1 },
+                y: { type: Number, min: 0, max: 1 },
+            },
+            default: { x: 0.5, y: 0.5 },
+        },
+    }],
     // Timestamps
 }, { timestamps: true });
 

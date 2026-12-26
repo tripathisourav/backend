@@ -78,7 +78,7 @@ collectionSchema.statics.getCollectionById = async function(collectionId) {
         .populate('user', 'username profileImage')
             .populate({
                 path: 'postIds',
-                select: 'caption imgUrl createdAt likesCount commentsCount user',
+                select: 'caption media imgUrl createdAt likesCount commentsCount user type',
                 populate: { path: 'user', select: 'username avatar isPrivate' },
             })
         .lean()

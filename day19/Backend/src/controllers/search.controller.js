@@ -94,18 +94,27 @@ const searchPosts = asyncHandler(async (req, res) => {
     const data = hasMore ? posts.slice(0, limit) : posts;
 
     sendSuccess(res, {
-        posts: data.map(p => ({
-            _id: p._id,
-            caption: p.caption,
-            mediaUrl: p.mediaUrl || p.imgUrl,
-            likesCount: p.likesCount,
-            commentsCount: p.commentsCount,
-            user: p.user ? {
-                username: p.user.username,
-                avatar: p.user.avatar,
-            } : null,
-            createdAt: p.createdAt,
-        })),
+        posts: data.map(p => {
+            // Support new media[] model: use first media item's URL, fallback to legacy imgUrl
+            let mediaUrl = null;
+            if (p.media && p.media.length > 0) {
+                mediaUrl = p.media[0].url || p.media[0].fileId ? p.media[0].url : null;
+            }
+            if (!mediaUrl) mediaUrl = p.imgUrl || null;
+
+            return {
+                _id: p._id,
+                caption: p.caption,
+                mediaUrl,
+                likesCount: p.likesCount,
+                commentsCount: p.commentsCount,
+                user: p.user ? {
+                    username: p.user.username,
+                    avatar: p.user.avatar,
+                } : null,
+                createdAt: p.createdAt,
+            };
+        }),
         query,
         type,
     });

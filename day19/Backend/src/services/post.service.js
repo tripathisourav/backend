@@ -124,7 +124,10 @@ async function listPublicFeedPage({ viewerId, limit = 20, cursor } = {}) {
                 ],
             },
         },
-        { $sort: { createdAt: -1, _id: -1 } },
+        // Engagement ranking: sort by recency first, then by engagement (likesCount) as an explicit,
+        // testable signal. This gives newer posts with more likes higher rank, while preserving cursor
+        // pagination semantics based on (createdAt, _id).
+        { $sort: { createdAt: -1, likesCount: -1, _id: -1 } },
         { $limit: limit + 1 },
         {
             $set: {

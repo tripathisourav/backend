@@ -9,7 +9,9 @@ const REFRESH_COOKIE_MAX_AGE_MS = 30 * 24 * 60 * 60 * 1000; // 30 days
 function getAuthCookieOptions() {
     return {
         httpOnly: true,                 // JS se cookie read nahi ho sakti -> XSS me token leak nahi hota
-        sameSite: 'lax',                // CSRF protection for cross-site requests
+        // sameSite=None; Secure chahiye cross-site deployments (Vercel + Render) ke liye,
+        // lekin development me Lax rahega. Production environment variable se control kar sakte hain.
+        sameSite: process.env.NODE_ENV === 'production' ? 'none' : 'lax',
         secure: process.env.NODE_ENV === 'production', // Production me sirf HTTPS par bhejo
         path: '/',
         maxAge: AUTH_COOKIE_MAX_AGE_MS,
@@ -19,7 +21,8 @@ function getAuthCookieOptions() {
 function getRefreshCookieOptions() {
     return {
         httpOnly: true,
-        sameSite: 'lax',
+        // sameSite=None; Secure chahiye cross-site deployments ke liye
+        sameSite: process.env.NODE_ENV === 'production' ? 'none' : 'lax',
         secure: process.env.NODE_ENV === 'production',
         path: '/api', // Shared by legacy and versioned API auth routes for refresh and logout
         maxAge: REFRESH_COOKIE_MAX_AGE_MS,

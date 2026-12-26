@@ -58,6 +58,17 @@ storyRouter.post(
     storyController.recordStoryView
 );
 
+/**
+ * GET /api/stories/:storyId/views - Get view records for a story
+ * @access Private
+ */
+storyRouter.get(
+    '/:storyId/views',
+    identifyUser,
+    validate({ params: storyIdParamsSchema }),
+    storyController.getStoryViews
+);
+
 storyRouter.delete(
     '/:storyId',
     identifyUser,

@@ -4,6 +4,8 @@ const userModel = require('../models/user.model');
 const { ApiError } = require('../common/ApiError');
 const { asyncHandler } = require('../common/asyncHandler');
 const { sendSuccess } = require('../common/response');
+const { validate } = require('../middlewares/validate.middleware');
+const { storyIdParamsSchema } = require('../validations/story.validation');
 
 /**
  * Create a new story (echo)
@@ -48,6 +50,16 @@ const getPublicStories = asyncHandler(async (req, res) => {
 
 const recordStoryView = asyncHandler(async (req, res) => {
     const result = await storyService.recordStoryView(req.validated.params.storyId, req.user.id);
+    sendSuccess(res, result);
+});
+
+/**
+ * Get view records for a story - who viewed it and when
+ * GET /api/stories/:storyId/views
+ * @access Private
+ */
+const getStoryViews = asyncHandler(async (req, res) => {
+    const result = await storyService.getStoryViews(req.validated.params.storyId);
     sendSuccess(res, result);
 });
 
@@ -247,6 +259,7 @@ module.exports = {
     getStories,
     getPublicStories,
     recordStoryView,
+    getStoryViews,
     deleteStory,
     createHighlight,
     addStoryToHighlight,

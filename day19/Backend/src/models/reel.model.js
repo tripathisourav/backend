@@ -42,6 +42,11 @@ const reelSchema = new mongoose.Schema({
         type: Number,
         default: 30,
     },
+    // Whether the viewer has watched the full reel
+    isCompleted: {
+        type: Boolean,
+        default: false,
+    },
     // Creation timestamp
 }, { timestamps: true })
 

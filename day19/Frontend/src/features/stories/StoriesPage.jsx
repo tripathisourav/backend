@@ -44,7 +44,7 @@ export default function StoriesPage() {
   })
   const highlightsQuery = useQuery({
     queryKey: ['stories', 'highlights'],
-    queryFn: async () => (await api.get('/stories/highlights')).data.data.highlights || [],
+    queryFn: async () => (await api.get('/highlights')).data.data.highlights || [],
   })
   const stories = publicQuery.data?.pages.flatMap((page) => page.stories || []) || []
   const ownStories = ownStoriesQuery.data || []
@@ -78,7 +78,7 @@ export default function StoriesPage() {
     },
   })
   const createHighlight = useMutation({
-    mutationFn: async () => api.post('/stories/highlights', { name: highlightName.trim() }),
+    mutationFn: async () => api.post('/highlights', { name: highlightName.trim() }),
     onSuccess: async (response) => {
       setHighlightName('')
       setSelectedHighlight(response.data.data.highlight._id)
@@ -86,7 +86,7 @@ export default function StoriesPage() {
     },
   })
   const addStoryToHighlight = useMutation({
-    mutationFn: async () => api.post(`/stories/highlights/${selectedHighlight}/stories`, { storyId: selectedStory }),
+    mutationFn: async () => api.post(`/highlights/${selectedHighlight}/stories`, { storyId: selectedStory }),
     onSuccess: async () => {
       setSelectedStory('')
       await queryClient.invalidateQueries({ queryKey: ['stories', 'highlights'] })

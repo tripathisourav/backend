@@ -29,7 +29,7 @@ const isViewerCloseFriend = async (userId, viewerId) => {
  * @param {object} res - Express response object
  * @returns {object} - Created story object
  */
-const createStory = async ({ userId, file, caption, viewPrivacy = 'public' }) => {
+const createStory = async ({ userId, file, caption, viewPrivacy = 'public', text, stickers }) => {
     if (!file) {
         throw ApiError.badRequest('Choose an image or video for your story');
     }
@@ -61,6 +61,8 @@ const createStory = async ({ userId, file, caption, viewPrivacy = 'public' }) =>
             fileId: uploadedFile.fileId,
             mediaType: file.mimetype.startsWith('video/') ? 'video' : 'image',
             caption: caption || '',
+            text: text || '',
+            stickers: stickers || [],
             viewPrivacy,
             expiresAt: new Date(Date.now() + 24 * 60 * 60 * 1000),
         });
@@ -262,6 +264,21 @@ async function recordStoryView(storyId, viewerId) {
     return { viewsCount: updated.viewsCount };
 }
 
+/**
+ * Get view records for a story - who viewed it and when
+ */
+async function getStoryViews(storyId) {
+    const story = await storyModel.findById(storyId).select('viewsCount');
+    if (!story) throw ApiError.notFound('Story not found');
+
+    const views = await storyViewModel.find({ story: storyId })
+        .sort({ viewedAt: -1 })
+        .select('viewer viewedAt')
+        .lean();
+
+    return { viewsCount: story.viewsCount, viewRecords: views };
+}
+
 async function deleteStory(storyId, userId) {
     const story = await storyModel.findOne({ _id: storyId, user: userId, isEphemeral: true });
     if (!story) throw ApiError.notFound('Story not found');
@@ -284,5 +301,6 @@ module.exports = {
     getStoriesWithCloseFriends,
     getPublicStories,
     recordStoryView,
+    getStoryViews,
     deleteStory,
 };

@@ -44,9 +44,10 @@ export default function Collection({ collection, onDelete, deleting }) {
           <div className="collection-post-grid">
             {posts.map((post) => (
               <article className="collection-post" key={post._id}>
-                {post.imgUrl
-                  ? <img src={post.imgUrl} alt={post.caption || 'Saved post'} loading="lazy" />
-                  : <div className="post-media-empty">Media unavailable</div>}
+                {/* Support new media[] model: use first media item's URL, fallback to legacy imgUrl */}
+                {post.media && post.media.length > 0 ? (
+                  <img src={post.media[0].url} alt={post.caption || 'Saved post'} loading="lazy" />
+                ) : <img src={post.imgUrl} alt={post.caption || 'Saved post'} loading="lazy" />}
                 <div className="collection-post-caption">
                   <strong>@{post.user?.username || 'member'}</strong>
                   <p>{post.caption || 'No caption'}</p>
